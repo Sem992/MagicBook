@@ -1,0 +1,248 @@
+"""Add / edit dialogs. Each new record gets its id before the form opens, so a double click saves once (upsert by id)."""
+from datetime import datetime
+
+import streamlit as st
+
+from database import performances as dbp, props as dbprops, routines as dbro, tricks as dbt
+from services import session, storage
+from services.validation import validate_prop, validate_trick
+from utils import helpers
+from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, FORMATS, IMAGE_TYPES, SHOW_TYPES, STATUSES)
+from utils.helpers import clean, new_id
+
+
+def _cats(d, kind):
+    return [c for c in sorted(d["categories"].values(), key=lambda c: c["sort"]) if c["kind"] == kind]
+
+
+def _upload(folder: str, file):
+    """Returns (path or None, error or None)."""
+    if file is None:
+        return None, None
+    try:
+        return storage.upload(session.db(), session.user_id(), folder, file), None
+    except ValueError as e:
+        return None, str(e)
+
+
+def _new_id(slot: str) -> str:
+    return st.session_state.setdefault(slot, new_id())
+
+
+@st.dialog("Фокус", width="large")
+def trick_dialog(trick_id: str | None = None):
+    d = session.data()
+    t = d["tricks"].get(trick_id) if trick_id else None
+    tid = trick_id or _new_id("_new_trick")
+    k = lambda n: f"tf_{tid}_{n}"
+    tcats = _cats(d, "trick")
+    props = sorted(d["props"].values(), key=lambda p: p["name"].lower())
+    pfmt = lambda i: f'{d["props"][i]["name"]} · {d["props"][i]["category_name"]}'
+
+    name = st.text_input("Название *", value=t["name"] if t else "", key=k("name"))
+    desc = st.text_area("Эффект: что видит зритель", value=(t["description"] or "") if t else "", key=k("desc"), height=80)
+    c1, c2 = st.columns(2)
+    cat_ids = [c["id"] for c in tcats]
+    cat = c1.selectbox("Категория *", cat_ids, key=k("cat"), format_func=lambda i: d["categories"][i]["name"],
+                       index=cat_ids.index(t["category_id"]) if t else 0)
+    status = c2.selectbox("Статус изучения", list(STATUSES), key=k("status"), format_func=STATUSES.get,
+                          index=list(STATUSES).index(t["status"]) if t else 0)
+    formats = st.pills("Формат исполнения", list(FORMATS), format_func=FORMATS.get, selection_mode="multi",
+                       default=t["formats"] if t else [], key=k("formats"))
+
+    st.markdown("**Реквизит и подготовка**")
+    c1, c2, c3 = st.columns(3)
+    prep = c1.toggle("Нужна подготовка", value=t["needs_prep"] if t else False, key=k("prep"))
+    special = c2.toggle("Нужен спецреквизит", value=t["needs_special_props"] if t else False, key=k("special"))
+    helper = c3.toggle("Нужен помощник", value=t["needs_assistant"] if t else False, key=k("helper"))
+    pids = [p["id"] for p in props]
+    main = st.multiselect("Основной реквизит", pids, format_func=pfmt, key=k("main"),
+                          default=[p["id"] for p in t["main_props"]] if t else [],
+                          placeholder="Выберите из инвентаря" if pids else "Инвентарь пуст")
+    extra = st.multiselect("Дополнительный реквизит", [i for i in pids if i not in main], format_func=pfmt, key=k("extra"),
+                           default=[p["id"] for p in t["extra_props"] if p["id"] not in main] if t else [],
+                           placeholder="Необязательно")
+    extra_text = st.text_input("Реквизита нет в инвентаре? Опишите словами", key=k("xtext"),
+                               value=(t["extra_props_text"] or "") if t else "")
+
+    st.markdown("**Характеристики**")
+    c1, c2 = st.columns(2)
+    diff = c1.segmented_control("Сложность", [1, 2, 3, 4, 5], default=t["difficulty"] if t else None, key=k("diff"))
+    dur = (t["duration_sec"] or 0) if t else 0
+    m, s = c2.columns(2)
+    minutes = m.number_input("Минут", 0, 1440, dur // 60, key=k("min"))
+    seconds = s.number_input("Секунд", 0, 59, dur % 60, key=k("sec"))
+    aud = st.pills("Количество зрителей", list(AUDIENCES), format_func=AUDIENCES.get, selection_mode="multi",
+                   default=t["audiences"] if t else [], key=k("aud"))
+    c1, c2 = st.columns(2)
+    with c1:
+        rep = st.segmented_control("Повторный показ", [True, False], key=k("rep"),
+                                   default=t["repeatable"] if t else None,
+                                   format_func={True: "Можно повторять", False: "Нельзя сразу"}.get)
+
+    st.markdown("**Материалы**")
+    url = st.text_input("Ссылка на обучение", value=(t["tutorial_url"] or "") if t else "", key=k("url"),
+                        placeholder="https://")
+    notes = st.text_area("Личные заметки", value=(t["notes"] or "") if t else "", key=k("notes"), height=100)
+    cover = st.file_uploader("Обложка", type=IMAGE_TYPES, key=k("cover"))
+
+    if st.button("Сохранить", type="primary", key=k("save")):
+        payload = dict(id=tid, name=clean(name) or "", description=clean(desc), category_id=cat, status=status,
+                       needs_prep=prep, needs_special_props=special, needs_assistant=helper, main_props=main,
+                       extra_props=extra, extra_props_text=clean(extra_text), difficulty=diff,
+                       duration_sec=int(minutes * 60 + seconds) or None, audiences=aud, repeatable=rep,
+                       tutorial_url=clean(url), notes=clean(notes), formats=formats,
+                       favorite=t["favorite"] if t else False, cover_path=t["cover_path"] if t else None)
+        errors = validate_trick(payload)
+        if errors:
+            st.error(" ".join(errors.values()))
+            return
+        path, err = _upload("covers", cover)
+        if err:
+            st.error(err)
+            return
+        if path:
+            storage.remove(session.db(), payload["cover_path"])
+            payload["cover_path"] = path
+        if session.act(dbt.save_trick, payload, ok="Фокус сохранён"):
+            st.session_state.pop("_new_trick", None)
+            st.session_state["trick_id"] = tid
+            st.rerun()
+
+
+@st.dialog("Предмет реквизита", width="large")
+def prop_dialog(prop_id: str | None = None):
+    d = session.data()
+    p = d["props"].get(prop_id) if prop_id else None
+    pid = prop_id or _new_id("_new_prop")
+    k = lambda n: f"pr_{pid}_{n}"
+    pcats = _cats(d, "prop")
+    ids = [c["id"] for c in pcats]
+
+    name = st.text_input("Название *", value=p["name"] if p else "", key=k("name"))
+    c1, c2, c3 = st.columns(3)
+    cat = c1.selectbox("Категория *", ids, key=k("cat"), format_func=lambda i: d["categories"][i]["name"],
+                       index=ids.index(p["category_id"]) if p else 0)
+    qty = c2.number_input("Количество", 0, 100000, p["quantity"] if p else 1, key=k("qty"))
+    avail = c3.selectbox("Наличие", list(AVAILABILITY), format_func=AVAILABILITY.get, key=k("avail"),
+                         index=list(AVAILABILITY).index(p["availability"]) if p else 0)
+    c1, c2 = st.columns(2)
+    cond_i = list(CONDITIONS).index(p["condition"]) if p and p["condition"] else None
+    cond = c1.selectbox("Состояние", list(CONDITIONS), format_func=CONDITIONS.get, index=cond_i, key=k("cond"),
+                        placeholder="Не указано")
+    place = c2.text_input("Место хранения", value=(p["storage_place"] or "") if p else "", key=k("place"))
+    desc = st.text_area("Описание", value=(p["description"] or "") if p else "", key=k("desc"), height=72)
+    notes = st.text_area("Личные заметки", value=(p["notes"] or "") if p else "", key=k("notes"), height=72)
+    c1, c2, c3 = st.columns(3)
+    bought = c1.date_input("Дата приобретения", value=datetime.fromisoformat(p["acquired_on"]).date() if p and p["acquired_on"] else None,
+                           key=k("bought"), format="DD.MM.YYYY")
+    cost = c2.number_input("Стоимость", 0.0, 10_000_000.0, float(p["cost"]) if p and p["cost"] is not None else None,
+                           step=50.0, key=k("cost"))
+    shop = c3.text_input("Ссылка на магазин", value=(p["shop_url"] or "") if p else "", key=k("shop"), placeholder="https://")
+    photo = st.file_uploader("Фотография", type=IMAGE_TYPES, key=k("photo"))
+
+    if st.button("Сохранить", type="primary", key=k("save")):
+        data = dict(name=clean(name) or "", category_id=cat, quantity=int(qty), availability=avail, condition=cond,
+                    storage_place=clean(place), description=clean(desc), notes=clean(notes),
+                    acquired_on=bought.isoformat() if bought else None, cost=cost, shop_url=clean(shop),
+                    photo_path=p["photo_path"] if p else None)
+        errors = validate_prop(data)
+        if errors:
+            st.error(" ".join(errors.values()))
+            return
+        path, err = _upload("props", photo)
+        if err:
+            st.error(err)
+            return
+        if path:
+            storage.remove(session.db(), data["photo_path"])
+            data["photo_path"] = path
+        if session.act(dbprops.save_prop, pid, data, ok="Предмет сохранён"):
+            st.session_state.pop("_new_prop", None)
+            st.rerun()
+
+
+@st.dialog("Показ", width="large")
+def performance_dialog(perf_id: str | None = None, trick_id: str | None = None):
+    d = session.data()
+    perf = next((p for p in d["performances"] if p["id"] == perf_id), None) if perf_id else None
+    pid = perf_id or _new_id("_new_perf")
+    tricks = sorted(d["tricks"].values(), key=lambda t: t["name"].lower())
+    if not tricks:
+        st.info("Сначала добавьте хотя бы один фокус в коллекцию.")
+        return
+    ids = [t["id"] for t in tricks]
+    start = (perf["trick_id"] if perf else trick_id)
+    k = lambda n: f"pf_{pid}_{n}"
+    tid = st.selectbox("Фокус *", ids, key=k("trick"), format_func=lambda i: d["tricks"][i]["name"],
+                       index=ids.index(start) if start in ids else None, placeholder="Выберите фокус")
+    when = helpers.parse_ts(perf["performed_at"]).astimezone(helpers.tz()) if perf else datetime.now(helpers.tz())
+    c1, c2 = st.columns(2)
+    day = c1.date_input("Дата *", value=when.date(), key=k("day"), format="DD.MM.YYYY")
+    time = c2.time_input("Время", value=when.time().replace(second=0, microsecond=0), key=k("time"))
+    c1, c2, c3 = st.columns([2, 2, 1])
+    place = c1.text_input("Где показал", value=(perf["place"] or "") if perf else "", key=k("place"))
+    who = c2.text_input("Кому показал", value=(perf["audience_name"] or "") if perf else "", key=k("who"))
+    n = c3.number_input("Зрителей", 0, 100000, perf["spectators"] if perf else None, key=k("n"))
+    comment = st.text_area("Комментарий", value=(perf["comment"] or "") if perf else "", key=k("comment"), height=80)
+
+    pids = [p["id"] for p in sorted(d["props"].values(), key=lambda p: p["name"].lower())]
+    if perf:
+        default = perf["prop_ids"]
+    else:  # props linked to the chosen trick; the key includes the trick, so changing it reloads the default
+        default = d["tricks"][tid]["prop_ids"] if tid else []
+    used = st.multiselect("Использованный реквизит", pids, default=default, key=k(f"props_{tid}"),
+                          format_func=lambda i: d["props"][i]["name"],
+                          help="По умолчанию подставлен реквизит фокуса. Измените список, если в этот раз было иначе.")
+    if st.button("Сохранить показ", type="primary", key=k("save")):
+        if not tid:
+            st.error("Выберите фокус")
+            return
+        performed = datetime.combine(day, time).replace(tzinfo=helpers.tz()).isoformat()
+        payload = dict(id=pid, trick_id=tid, performed_at=performed, place=clean(place), audience_name=clean(who),
+                       spectators=int(n) if n is not None else None, comment=clean(comment), prop_ids=used)
+        if session.act(dbp.save_performance, payload, ok="Показ записан"):
+            st.session_state.pop("_new_perf", None)
+            st.rerun()
+
+
+@st.dialog("Программа")
+def routine_dialog(routine_id: str | None = None):
+    d = session.data()
+    r = next((x for x in d["routines"] if x["id"] == routine_id), None) if routine_id else None
+    rid = routine_id or _new_id("_new_routine")
+    k = lambda n: f"rt_{rid}_{n}"
+    name = st.text_input("Название *", value=r["name"] if r else "", key=k("name"))
+    kinds = SHOW_TYPES
+    cur = r["show_type"] if r and r["show_type"] in kinds else None
+    show = st.selectbox("Тип выступления", kinds, index=kinds.index(cur) if cur else None, key=k("type"),
+                        placeholder="Не указан")
+    desc = st.text_area("Описание", value=(r["description"] or "") if r else "", key=k("desc"), height=80)
+    cover = st.file_uploader("Обложка", type=IMAGE_TYPES, key=k("cover"))
+    if st.button("Сохранить", type="primary", key=k("save")):
+        if not name.strip():
+            st.error("Укажите название")
+            return
+        path, err = _upload("covers", cover)
+        if err:
+            st.error(err)
+            return
+        data = dict(name=name.strip(), description=clean(desc), show_type=show,
+                    cover_path=path or (r["cover_path"] if r else None))
+        if session.act(dbro.save_routine, rid, data, ok="Программа сохранена"):
+            st.session_state.pop("_new_routine", None)
+            st.session_state["routine_id"] = rid
+            st.rerun()
+
+
+@st.dialog("Подтверждение")
+def confirm(message: str, fn, *args, ok: str, after=None):
+    st.write(message)
+    c1, c2 = st.columns(2)
+    if c1.button("Удалить", type="primary", use_container_width=True, key="confirm_yes"):
+        if session.act(fn, *args, ok=ok):
+            if after:
+                after()
+            st.rerun()
+    if c2.button("Отмена", use_container_width=True, key="confirm_no"):
+        st.rerun()
