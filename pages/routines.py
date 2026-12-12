@@ -4,7 +4,7 @@ from components import forms, sidebar, ui
 from database import routines as dbr
 from services import session, statistics as stats, storage
 from utils.constants import STATUSES
-from utils.helpers import clean, fmt_duration
+from utils.helpers import clean, fmt_duration, plural
 
 d = session.data()
 routines = sorted(d["routines"], key=lambda r: r["created_at"], reverse=True)
@@ -29,7 +29,7 @@ if current is None:
                     st.image(cover, use_container_width=True)
                 st.markdown(f'<div class="mb-card-top"><span class="mb-cat">{ui.esc(r["show_type"] or "Программа")}</span></div>'
                             f'<div class="mb-title">{ui.esc(r["name"])}</div>'
-                            f'<div class="mb-meta"><span><b>{s["count"]}</b> фокусов</span><span><b>{fmt_duration(s["duration_sec"])}</b></span></div>',
+                            f'<div class="mb-meta"><span><b>{s["count"]}</b> {plural(s["count"], "фокус", "фокуса", "фокусов").split(" ", 1)[1]}</span><span><b>{fmt_duration(s["duration_sec"])}</b></span></div>',
                             unsafe_allow_html=True)
                 if st.button("Открыть", key=f"ro_{r['id']}", use_container_width=True):
                     st.session_state["routine_id"] = r["id"]
