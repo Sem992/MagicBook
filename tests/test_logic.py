@@ -1,6 +1,9 @@
 from datetime import datetime, timedelta, timezone
 
 from services import search, statistics as st
+from utils.constants import ALL_CRITERIA, MASTERY, RATING_CRITERIA, SEASON_LEVELS
+from utils.helpers import move_to
+from services.progress import mastery, season_progress
 from services.validation import validate_trick, validate_url
 
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
@@ -10,8 +13,8 @@ def trick(**kw):
     base = dict(id="t", name="Trick", description="", category_id="c1", category_name="Карточные", status="new",
                 needs_prep=False, needs_special_props=False, difficulty=None, audiences=[], repeatable=None,
                 formats=[], main_props=[], extra_props=[], prop_ids=[], plays=0, last_played=None,
-                ratings={}, rating=None, rating_filled=0, favorite=False, has_video=False, has_tutorial=False,
-                created_at="2026-01-01T00:00:00+00:00", extra_props_text=None, duration_sec=None)
+                ratings={}, rating=None, rating_filled=0, duration_sec=None, favorite=False, has_video=False, has_tutorial=False,
+                created_at="2026-01-01T00:00:00+00:00", extra_props_text=None)
     return {**base, **kw}
 
 
@@ -23,12 +26,15 @@ def test_difficulty_levels():
     assert [st.difficulty_level(d) for d in (None, 1, 2, 3, 4, 5)] == [None, "easy", "easy", "medium", "hard", "hard"]
 
 
-def test_overall_rating_is_mean_and_never_invented():
-    full = dict(effect=5, ease=4, reliability=5, improv=3, appeal=5)
-    assert st.overall_rating(full) == (4.4, 5)
+def test_overall_rating_is_mean_of_13_and_never_includes_difficulty():
+    five = dict(effect=5, reliability=5, improv=3, appeal=5, surprise=4)
+    assert st.overall_rating(five) == (4.4, 5)
+    assert st.overall_rating(dict(five, tech_difficulty=1)) == (4.4, 5)          # difficulty is not in the mean
+    assert st.overall_rating(dict(tech_difficulty=5)) == (None, 0)
     assert st.overall_rating({}) == (None, 0)
-    assert st.overall_rating(dict(effect=None, ease=None)) == (None, 0)
-    assert st.overall_rating(dict(effect=5, ease=3)) == (4.0, 2)
+    assert st.overall_rating(dict(effect=None)) == (None, 0)
+    assert st.overall_rating({k: 5 for k in RATING_CRITERIA}) == (5.0, 13)
+    assert len(RATING_CRITERIA) == 13 and len(ALL_CRITERIA) == 14
 
 
 def test_filters_combine():
@@ -85,9 +91,9 @@ def test_sorting():
 
 
 def test_ranking_puts_rated_first_and_breaks_ties_by_filled_criteria():
-    ts = [trick(id="none"), trick(id="two", rating=4.0, rating_filled=2, ratings=dict(effect=4, ease=4)),
-          trick(id="five", rating=4.0, rating_filled=5, ratings=dict(effect=4, ease=4, reliability=4, improv=4, appeal=4)),
-          trick(id="high", rating=4.8, rating_filled=1, ratings=dict(effect=5, ease=None))]
+    ts = [trick(id="none"), trick(id="two", rating=4.0, rating_filled=2, ratings=dict(effect=4, reliability=4)),
+          trick(id="five", rating=4.0, rating_filled=5, ratings=dict(effect=4, reliability=4, improv=4, appeal=4, wow=4)),
+          trick(id="high", rating=4.8, rating_filled=1, ratings=dict(effect=5, reliability=None))]
     assert [t["id"] for t in st.rank(ts, "overall")] == ["high", "five", "two", "none"]
     assert [t["id"] for t in st.rank(ts, "effect")] == ["high", "five", "two", "none"]
 
@@ -128,30 +134,69 @@ def test_monthly_activity_fills_gaps():
     assert st.monthly_activity([]) == []
 
 
-def test_routine_summary_dedupes_props_and_adds_durations():
+def test_playlist_summary_dedupes_props_and_adds_durations():
     deck = prop("deck", "Колода")
     ts = {"a": trick(id="a", duration_sec=120, main_props=[deck], prop_ids=["deck"], status="learned"),
           "b": trick(id="b", duration_sec=60, main_props=[deck], prop_ids=["deck"], status="new", needs_prep=True),
           "c": trick(id="c", duration_sec=None, status="learned")}
     items = [dict(trick_id="a", position=1, duration_sec=None), dict(trick_id="b", position=2, duration_sec=300),
              dict(trick_id="c", position=3, duration_sec=None)]
-    s = st.routine_summary(items, ts)
+    s = st.playlist_summary(items, ts, {"deck": deck})
     assert s["count"] == 3 and s["duration_sec"] == 120 + 300 and s["unique_props"] == 1
-    assert [p["id"] for p in s["props"]] == ["deck"]
-    kinds = {w["kind"] for w in s["warnings"]}
-    assert kinds == {"unlearned", "prep"}
-    assert s["unknown_duration"] == 1
+    assert {w["kind"] for w in s["warnings"]} == {"unlearned", "prep"} and s["unknown_duration"] == 1
 
 
-def test_routine_warns_about_missing_props():
-    gone = prop("x", "Кольцо", qty=0)
-    lent = prop("y", "Платок", avail="lent")
+def test_playlist_warns_about_missing_props():
+    gone, lent = prop("x", "Кольцо", qty=0), prop("y", "Платок", avail="lent")
     ts = {"a": trick(id="a", main_props=[gone], prop_ids=["x"], status="learned"),
           "b": trick(id="b", extra_props=[lent], prop_ids=["y"], status="learned"),
           "c": trick(id="c", needs_special_props=True, status="learned")}
     items = [dict(trick_id=k, position=i, duration_sec=None) for i, k in enumerate("abc")]
-    w = st.routine_summary(items, ts)["warnings"]
+    w = st.playlist_summary(items, ts, {})["warnings"]
     assert sum(x["kind"] == "missing_prop" for x in w) == 3
+
+
+def test_gimmick_pulls_in_its_deck_once_with_reason():
+    deck = prop("deck", "Колода")
+    g1, g2 = {**prop("g1", "Икар"), "parent_prop_id": "deck"}, {**prop("g2", "Гиммик 2"), "parent_prop_id": "deck"}
+    orphan = {**prop("g3", "Без колоды"), "parent_prop_id": None}
+    ts = {"a": trick(id="a", main_props=[g1], prop_ids=["g1"], status="learned"),
+          "b": trick(id="b", main_props=[g2, orphan], extra_props=[deck], prop_ids=["g2", "g3", "deck"], status="learned")}
+    props = {"deck": deck, "g1": g1, "g2": g2, "g3": orphan}
+    out = {p["id"]: p for p in st.needed_props(list(ts.values()), props)}
+    assert sorted(out) == ["deck", "g1", "g2", "g3"] and out["deck"]["reasons"] == ["Икар", "Гиммик 2"]
+    assert out["g3"]["reasons"] == []                                  # no link, nothing invented
+    gone = {**deck, "quantity": 0}
+    items = [dict(trick_id="a", position=1, duration_sec=None)]
+    w = st.playlist_summary(items, {"a": ts["a"]}, {"deck": gone, "g1": g1})["warnings"]
+    assert [x["kind"] for x in w] == ["missing_deck"]
+
+
+def test_mastery_thresholds():
+    need = [1, 3, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75]
+    assert [n for _, n in MASTERY] == need and len(MASTERY) == 15
+    assert mastery(0)["level"] == 0 and mastery(0)["name"] == "Не показан"
+    for lvl, n in enumerate(need, 1):
+        assert mastery(n)["level"] == lvl and mastery(n - 1)["level"] == lvl - 1
+    assert mastery(1)["name"] == "Первое чудо" and mastery(75)["name"] == "Абсолютный мастер"
+    assert mastery(75)["next_name"] is None and mastery(500)["level"] == 15
+    assert mastery(2)["to_go"] == 1 and mastery(2)["next_name"] == "Ученик"
+
+
+def test_season_has_50_levels_with_exact_thresholds():
+    want = [3, 5, 7, 10, 15, 20, 25, 30, 40, 50] + list(range(60, 451, 10))
+    assert SEASON_LEVELS == want and len(SEASON_LEVELS) == 50 and SEASON_LEVELS[-1] == 450
+    assert season_progress(0)["level"] == 0 and season_progress(2)["level"] == 0 and season_progress(3)["level"] == 1
+    assert season_progress(449)["level"] == 49 and season_progress(450)["level"] == 50
+    top = season_progress(9999)
+    assert top["level"] == 50 and top["next_at"] is None and top["fraction"] == 1.0
+    assert season_progress(4)["to_go"] == 1
+
+
+def test_move_to_renumbers():
+    assert move_to(["a", "b", "c", "d"], "d", 1) == ["d", "a", "b", "c"]
+    assert move_to(["a", "b", "c"], "a", 3) == ["b", "c", "a"]
+    assert move_to(["a", "b", "c"], "b", 99) == ["a", "c", "b"]
 
 
 def test_validation():

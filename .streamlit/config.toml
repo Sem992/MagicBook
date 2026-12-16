@@ -9,6 +9,7 @@ font = "sans-serif"
 [server]
 maxUploadSize = 50
 enableXsrfProtection = true
+enableStaticServing = true
 
 [client]
 toolbarMode = "minimal"

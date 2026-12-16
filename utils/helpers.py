@@ -66,3 +66,10 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     if 2 <= n10 <= 4 and not 12 <= n100 <= 14:
         return f"{n} {few}"
     return f"{n} {many}"
+
+
+def move_to(ids: list, item, position: int) -> list:
+    """Moves `item` to the 1-based `position` (clamped); everything else shifts, numbering stays 1..n without gaps."""
+    rest = [i for i in ids if i != item]
+    rest.insert(min(max(position, 1), len(ids)) - 1, item)
+    return rest

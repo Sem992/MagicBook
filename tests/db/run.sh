@@ -10,6 +10,6 @@ as_pg() { if [ "$(id -u)" = 0 ]; then su postgres -c "$1"; else bash -c "$1"; fi
 trap 'as_pg "$bin/pg_ctl -D $dir/data stop -m immediate" >/dev/null 2>&1; rm -rf "$dir"' EXIT
 as_pg "$bin/initdb -D $dir/data -A trust" >/dev/null
 as_pg "$bin/pg_ctl -D $dir/data -o '-p 55432 -k $dir -c listen_addresses=' -l $dir/log start" >/dev/null
-for f in "$here/stubs.sql" "$here/../../supabase/migrations/001_initial_schema.sql" "$here/rls_test.sql"; do
+for f in "$here/stubs.sql" "$here/../../supabase/migrations/001_initial_schema.sql" "$here/../../supabase/migrations/002_magicbook_2.sql" "$here/rls_test.sql" "$here/mb2_test.sql"; do
   psql -q -h "$dir" -p 55432 -U "$([ "$(id -u)" = 0 ] && echo postgres || id -un)" -d postgres -v ON_ERROR_STOP=1 < "$f"
 done

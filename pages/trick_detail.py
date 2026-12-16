@@ -5,7 +5,7 @@ import streamlit as st
 from components import forms, rating, sidebar, ui
 from database import tricks as dbt
 from services import session, storage
-from utils.constants import AUDIENCES, FORMATS, STATUSES, VIDEO_TYPES
+from utils.constants import ALL_CRITERIA, AUDIENCES, FORMATS, PREP_LEVELS, STATUSES, VIDEO_TYPES
 from utils.helpers import fmt_date, fmt_duration
 
 d = session.data()
@@ -68,8 +68,11 @@ st.markdown(f'<div class="mb-card-top" style="margin-top:8px">{ui.category_label
 c1, c2, c3 = st.columns([2, 2, 3], vertical_alignment="center")
 new_status = c1.selectbox("Статус", list(STATUSES), index=list(STATUSES).index(t["status"]), format_func=STATUSES.get,
                           key=f"st_{t['id']}_{t['status']}", label_visibility="collapsed")
-if new_status != t["status"] and session.act(dbt.set_status, t["id"], new_status, ok="Статус изменён"):
-    st.rerun()
+if new_status != t["status"]:
+    before = session.progress()
+    if session.act(dbt.set_status, t["id"], new_status, ok="Статус изменён"):
+        session.announce(before)
+        st.rerun()
 if c2.button("В избранном" if t["favorite"] else "В избранное", icon=":material/star:" if t["favorite"] else ":material/star_outline:",
              use_container_width=True):
     if session.act(dbt.set_favorite, t["id"], not t["favorite"]):
@@ -77,8 +80,14 @@ if c2.button("В избранном" if t["favorite"] else "В избранно�
 if c3.button("Записать показ", type="primary", icon=":material/event_available:"):
     forms.performance_dialog(trick_id=t["id"])
 
+m = t["mastery"]
+nxt = f'{m["plays"]} из {m["next_at"]} показов до «{m["next_name"]}»' if m["next_name"] else "Высший уровень мастерства"
+st.markdown(f'<div class="mb-mastery"><div class="k">Мастерство · уровень {m["level"]} из 15</div>'
+            f'<div class="name{" none" if not m["level"] else ""}">{ui.esc(m["name"])}</div>'
+            f'{ui.bar(m["fraction"])}<div class="sub">{nxt if m["level"] or m["next_name"] else ""}</div></div>', unsafe_allow_html=True)
+
 ui.stat_tiles([("Показов", t["plays"], f"последний: {fmt_date(t['last_played'])}" if t["last_played"] else "ещё не показывал"),
-               ("Оценка", ui.score(t["rating"]), f"критериев: {t['rating_filled']} из 5"),
+               ("Оценка", ui.score(t["rating"]), f"заполнено {t['rating_total']} из {len(ALL_CRITERIA)}" + ("" if t["rating"] is None or t["rating_filled"] == 13 else ", предварительная")),
                ("Длительность", fmt_duration(t["duration_sec"]), ""),
                ("Сложность", f"{t['difficulty']} / 5" if t["difficulty"] else "—", "")])
 
@@ -94,7 +103,9 @@ with main:
     rep = {True: "можно повторять", False: "нельзя сразу", None: "—"}[t["repeatable"]]
     rows = [("Формат", ", ".join(FORMATS[f] for f in t["formats"]) or "—"),
             ("Зрители", ", ".join(AUDIENCES[a] for a in t["audiences"]) or "—"), ("Повторный показ", rep),
-            ("Подготовка", yes(t["needs_prep"])), ("Спецреквизит", yes(t["needs_special_props"])),
+            ("Подготовка", yes(t["needs_prep"])),
+            *([("Объём подготовки", PREP_LEVELS[t["prep_level"]])] if t["prep_level"] else []),
+            *([("Для рутин", "в нескольких" if t["routine_multi"] else "в одной")] if t["routine_ok"] else []), ("Спецреквизит", yes(t["needs_special_props"])),
             ("Помощник", yes(t["needs_assistant"]))]
     st.markdown("".join(f'<div class="mb-row"><span>{k}</span><span class="m" style="color:var(--text)">{ui.esc(v)}</span></div>'
                         for k, v in rows), unsafe_allow_html=True)

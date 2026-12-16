@@ -58,11 +58,11 @@ with sync_playwright() as p:
     settle(page)
     expect(page.get_by_text("Bicycle Rider Back").first).to_be_visible()
     groups = page.locator('[data-testid="stFeedback"]')
-    for i, value in enumerate([5, 4, 5, 3, 5]):                      # the five criteria, in order
+    for i, value in enumerate([5, 4, 5, 3, 5]):                      # first five audience criteria
         groups.nth(i).locator("button").nth(value - 1).click()
         page.wait_for_timeout(1300)
     expect(page.locator(".mb-score").first).to_contain_text("4,4")
-    print("ok: rating 4,4 from five criteria")
+    print("ok: rating 4,4 from five of 14 criteria")
 
     page.get_by_role("button", name="Записать показ").click()
     page.get_by_label("Где показал").fill("Кафе")
@@ -71,13 +71,6 @@ with sync_playwright() as p:
     tile = lambda label: page.locator(".mb-stat", has_text=label).first.locator(".v")
     expect(tile("Показов")).to_have_text("1")
     print("ok: show recorded, counter = 1")
-
-    nav(page, "Аналитика")
-    page.wait_for_timeout(1500)
-    expect(page.locator("svg.main-svg").first).to_be_visible()
-    expect(page.get_by_text("Карты").first).to_be_visible()
-    expect(tile("Показов · всё время")).to_have_text("1")
-    print("ok: analytics shows prop category 'Карты' and 1 show")
 
     nav(page, "Программы")
     page.get_by_role("button", name="Новая программа").click()

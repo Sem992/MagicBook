@@ -3,6 +3,7 @@ import streamlit as st
 
 from database.connection import load_snapshot
 from services import catalog
+from services.progress import mastery
 
 
 def db():
@@ -32,6 +33,24 @@ def refresh():
         del st.session_state[k]
 
 
+def progress() -> dict:
+    """Shows per trick and season points right now; compare with a later call to announce level-ups."""
+    d = data()
+    return {"plays": {t["id"]: t["plays"] for t in d["tricks"].values()}, "season": (d["season"] or {}).get("level", 0)}
+
+
+def announce(before: dict):
+    """Quiet toasts (never a modal) for a trick rank or a season level reached since `before`. Call after a write."""
+    d, now = data(), progress()
+    for tid, plays in now["plays"].items():
+        was = mastery(before["plays"].get(tid, 0))["level"]
+        cur = d["tricks"][tid]["mastery"]
+        if cur["level"] > was:
+            flash(f"«{d['tricks'][tid]['name']}»: новое звание — {cur['name']}", ":material/military_tech:")
+    if now["season"] > before["season"]:
+        flash(f"Сезон: уровень {now['season']}", ":material/stars:")
+
+
 def flash(message: str, icon: str = ":material/check:"):
     st.session_state.setdefault("_flash", []).append((message, icon))
 
@@ -47,6 +66,10 @@ def _detail(e: Exception) -> str:
 
 def explain(e: Exception) -> str:
     text = _detail(e).lower()
+    if "combo_trick_in_use" in text:
+        return "Этот фокус уже в другой рутине. Разрешите ему несколько рутин в карточке фокуса."
+    if "combo_trick_not_allowed" in text:
+        return "Фокус не отмечен как подходящий для рутины. Включите это в карточке фокуса."
     if "foreign key" in text and "performance" in text:
         return "Нельзя удалить: предмет указан в журнале показов. Уменьшите количество или отметьте его как отсутствующий."
     if "foreign key" in text:

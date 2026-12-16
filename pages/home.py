@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 
 import streamlit as st
 
@@ -6,11 +6,10 @@ from components import forms, ui
 from components.trick_card import link_row
 from services import session
 from utils import helpers
-from utils.helpers import fmt_date, fmt_rating, parse_ts, plural
+from utils.helpers import fmt_date, fmt_rating, plural
 
 d = session.data()
 tricks = list(d["tricks"].values())
-now = datetime.now(timezone.utc)
 
 c1, c2 = st.columns([4, 1], vertical_alignment="bottom")
 with c1:
@@ -36,29 +35,23 @@ ui.stat_tiles([
     ("Средняя оценка", fmt_rating(sum(rated) / len(rated)) if rated else "—", f"оценено {len(rated)} из {len(tricks)}"),
 ])
 
+season = d["season"]
+if season:
+    st.markdown(ui.season_hero(season, "home.jpg", slim=True), unsafe_allow_html=True)
+    st.page_link("pages/season.py", label="Страница сезона", icon=":material/stars:")
+
+top = [t for t in sorted(tricks, key=lambda t: (t["rating"] or 0, t["rating_filled"]), reverse=True) if t["rating"]][:5]
+shows = sorted(d["performances"], key=lambda p: p["performed_at"], reverse=True)[:5]
 left, right = st.columns(2, gap="large")
-
-
-def block(col, title, items, meta, key, empty):
-    with col:
-        st.markdown(f'<div class="mb-section">{title}</div>', unsafe_allow_html=True)
-        if not items:
-            st.caption(empty)
-        for t in items[:5]:
-            link_row(t, meta(t), key)
-
-
-by = lambda f, rev=True: sorted(tricks, key=f, reverse=rev)
-block(left, "Недавно добавленные", by(lambda t: t["created_at"]), lambda t: fmt_date(t["created_at"]), "new", "")
-shown = by(lambda t: t["last_played"] or "")
-block(left, "Недавно показанные", [t for t in shown if t["last_played"]], lambda t: fmt_date(t["last_played"]), "shown",
-      "Пока нет ни одного показа")
-block(left, "Последние изменения", by(lambda t: t["updated_at"]), lambda t: fmt_date(t["updated_at"], True), "upd", "")
-block(right, "Избранное", [t for t in by(lambda t: t["name"].lower(), False) if t["favorite"]], lambda t: t["category_name"],
-      "fav", "Отметьте звёздочкой фокусы, к которым возвращаетесь чаще всего")
-block(right, "Лучшие по рейтингу", [t for t in by(lambda t: (t["rating"] or 0, t["rating_filled"])) if t["rating"]],
-      lambda t: f'{fmt_rating(t["rating"])} / 5', "top", "Оценок пока нет")
-stale = sorted([t for t in tricks if t["status"] == "learned" and (not t["last_played"] or (now - parse_ts(t["last_played"])).days >= 30)],
-               key=lambda t: t["last_played"] or "")
-block(right, "Давно не показывал", stale, lambda t: fmt_date(t["last_played"]) if t["last_played"] else "ещё не показывал",
-      "stale", "Все изученные фокусы показаны за последние 30 дней")
+with left:
+    if top:
+        st.markdown('<div class="mb-section">Лучшие по рейтингу</div>', unsafe_allow_html=True)
+        for t in top:
+            link_row(t, f'{fmt_rating(t["rating"])} / 5', "top")
+with right:
+    if shows:
+        st.markdown('<div class="mb-section">Недавние показы</div>', unsafe_allow_html=True)
+        for p in shows:
+            t = d["tricks"].get(p["trick_id"])
+            if t:
+                link_row(t, fmt_date(p["performed_at"]), f"show_{p['id']}")

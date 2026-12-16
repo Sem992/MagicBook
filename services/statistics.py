@@ -13,19 +13,28 @@ def difficulty_level(d):
 
 
 def overall_rating(r: dict):
-    """(mean of the filled criteria rounded to 0.1, number of filled criteria); (None, 0) when nothing is filled."""
+    """(mean of the filled quality criteria rounded to 0.1, how many of the 13 are filled).
+    Technical difficulty is not a quality criterion and never enters the mean. (None, 0) when nothing is filled."""
     vals = [r[k] for k in RATING_CRITERIA if r.get(k) is not None]
     return (round(sum(vals) / len(vals), 1), len(vals)) if vals else (None, 0)
 
 
-def rank(tricks: list, key: str = "overall") -> list:
-    """Rated tricks first (best first); equal scores -> more filled criteria wins; unrated tricks are last."""
+def rank(tricks: list, key: str = "overall", reverse: bool = True) -> list:
+    """Tricks that have a value come first, best first (`reverse=False` flips the direction); equal values ->
+    more filled criteria wins, so a half-rated trick never outranks a fully rated one. Tricks without a value go last."""
     def val(t):
         return t["rating"] if key == "overall" else t["ratings"].get(key)
     rated = [t for t in tricks if val(t) is not None]
     rest = [t for t in tricks if val(t) is None]
-    rated.sort(key=lambda t: (-val(t), -t["rating_filled"], t["name"].lower()))
+    sign = -1 if reverse else 1
+    rated.sort(key=lambda t: (sign * val(t), -t["rating_filled"], t["name"].lower()))
     return rated + sorted(rest, key=lambda t: t["name"].lower())
+
+
+def rank_by_plays(tricks: list, most_first: bool = True) -> list:
+    """Experience ranking: real shows only. Ties are broken by name so the order is stable."""
+    sign = -1 if most_first else 1
+    return sorted(tricks, key=lambda t: (sign * t["plays"], t["name"].lower()))
 
 
 def period_start(period: str, now):
@@ -87,9 +96,29 @@ def monthly_activity(perfs: list) -> list:
     return out
 
 
-def routine_summary(items: list, tricks: dict) -> dict:
+def unavailable(p: dict) -> bool:
+    return p["quantity"] <= 0 or p["availability"] != "in_stock"
+
+
+def needed_props(tricks: list, props: dict) -> list:
+    """Unique props for these tricks plus, for every gimmick, the specific deck it is tied to.
+    A gimmick without a deck link adds nothing. Each prop appears once; `reasons` lists the gimmicks that pulled a deck in."""
+    out = {}
+    for t in tricks:
+        for p in t["main_props"] + t["extra_props"]:
+            out.setdefault(p["id"], {**p, "reasons": []})
+            deck = props.get(p.get("parent_prop_id"))
+            if deck:
+                reasons = out.setdefault(deck["id"], {**deck, "reasons": []})["reasons"]
+                if p["name"] not in reasons:
+                    reasons.append(p["name"])
+    return list(out.values())
+
+
+def playlist_summary(items: list, tricks: dict, props: dict) -> dict:
+    """A program or a routine: duration, unique props (with decks), and the warnings shown before a performance."""
     items = sorted(items, key=lambda i: i["position"])
-    total, unknown, props, warnings = 0, 0, {}, []
+    total, unknown, warnings = 0, 0, []
     for it in items:
         t = tricks[it["trick_id"]]
         dur = it.get("duration_sec") or t["duration_sec"]
@@ -97,10 +126,8 @@ def routine_summary(items: list, tricks: dict) -> dict:
             total += dur
         else:
             unknown += 1
-        linked = t["main_props"] + t["extra_props"]
-        for p in linked:
-            props.setdefault(p["id"], p)
-            if p["quantity"] <= 0 or p["availability"] != "in_stock":
+        for p in t["main_props"] + t["extra_props"]:
+            if unavailable(p):
                 warnings.append(dict(kind="missing_prop", trick_id=t["id"],
                                      message=f"«{t['name']}»: нет в наличии — {p['name']}"))
         if t["needs_special_props"] and not t["prop_ids"]:
@@ -110,5 +137,10 @@ def routine_summary(items: list, tricks: dict) -> dict:
             warnings.append(dict(kind="unlearned", trick_id=t["id"], message=f"«{t['name']}»: ещё не изучен"))
         if t["needs_prep"]:
             warnings.append(dict(kind="prep", trick_id=t["id"], message=f"«{t['name']}»: нужна предварительная подготовка"))
-    return dict(count=len(items), duration_sec=total, unknown_duration=unknown, props=list(props.values()),
-                unique_props=len(props), warnings=warnings)
+    needed = needed_props([tricks[i["trick_id"]] for i in items], props)
+    for p in needed:
+        if p["reasons"] and unavailable(p):
+            warnings.append(dict(kind="missing_deck", trick_id=None,
+                                 message=f"Колода «{p['name']}» (нужна для: {', '.join(p['reasons'])}): нет в наличии"))
+    return dict(count=len(items), duration_sec=total, unknown_duration=unknown, props=needed,
+                unique_props=len(needed), warnings=warnings)

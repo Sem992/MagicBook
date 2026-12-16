@@ -12,7 +12,7 @@
 html, body, .stApp, [data-testid="stAppViewContainer"] { font-family: 'Manrope', system-ui, sans-serif; background: var(--bg); }
 .stApp, .stApp p, .stApp label, .stApp li { font-feature-settings: 'tnum' 1; }
 [data-testid="stHeader"] { background: transparent; }
-[data-testid="stMainBlockContainer"] { max-width: 1280px; padding: 40px 32px 96px; }
+[data-testid="stMainBlockContainer"] { max-width: 1440px; padding: 40px 32px 96px; }
 [data-testid="stDecoration"], [data-testid="stMainMenu"], [data-testid="stToolbarActions"], .stAppDeployButton, footer { display: none !important; }
 
 h1, h2, h3, .stApp h1, .stApp h2 { font-family: 'Literata', Georgia, serif; font-weight: 500; letter-spacing: 0; color: var(--text); }
@@ -21,7 +21,7 @@ h2 { font-size: 24px; line-height: 32px; }
 h3 { font-size: 18px; line-height: 28px; font-family: 'Manrope', sans-serif; font-weight: 600; }
 
 /* sidebar */
-[data-testid="stSidebar"] { background: var(--bg2); border-right: 1px solid var(--line); min-width: 248px; }
+[data-testid="stSidebar"] { background: var(--bg2); border-right: 1px solid var(--line); }
 [data-testid="stSidebarContent"] { padding: 24px 16px; }
 [data-testid="stSidebarHeader"] { padding: 12px 16px 0; min-height: 0; }
 [data-testid="stSidebar"] [data-testid="stPageLink"] a, [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {
@@ -132,3 +132,54 @@ hr { border-color: var(--line); margin: 24px 0; }
 .mb-chips { margin: 8px 0 16px; display: flex; flex-wrap: wrap; gap: 4px; }
 
 [data-testid="stHeaderActionElements"] { display: none; }
+
+/* season / photo panels: the photo sits on the right and fades into the surface, text stays on flat colour */
+.mb-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 208px; padding: 28px 32px; margin: 0 0 32px;
+  border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; background: var(--surface); }
+.mb-hero::before { content: ""; position: absolute; inset: 0 0 0 auto; width: min(46%, 520px); background: var(--img) center / cover no-repeat; opacity: .8; }
+.mb-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--surface) 46%, rgba(30,34,43,.55) 70%, rgba(30,34,43,.1)); }
+.mb-hero > * { position: relative; z-index: 1; max-width: 560px; }
+.mb-hero .eyebrow { font-size: 13px; color: var(--gold); margin-bottom: 4px; }
+.mb-hero h2 { margin: 0 0 16px; font-size: 28px; line-height: 36px; }
+.mb-hero .lvl { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.mb-hero .lvl b { font-family: 'Literata', serif; font-weight: 500; font-size: 40px; line-height: 48px; font-variant-numeric: tabular-nums; }
+.mb-hero .lvl span { color: var(--text2); font-size: 14px; }
+.mb-hero .note { font-size: 13px; color: var(--text2); margin-top: 8px; }
+.mb-hero.slim { min-height: 0; padding: 24px 32px; }
+.mb-bar { height: 4px; border-radius: 2px; background: var(--line2); margin-top: 12px; overflow: hidden; }
+.mb-bar i { display: block; height: 100%; background: var(--gold); border-radius: 2px; }
+.mb-hero a.go { display: inline-block; margin-top: 16px; font-size: 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line2); }
+.mb-hero a.go:hover { border-color: var(--gold); }
+
+/* season levels: small playing-card tiles (5:7) */
+.mb-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 8px 0 32px; }
+.mb-lv { aspect-ratio: 5 / 7; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2); color: var(--text3);
+  display: flex; flex-direction: column; justify-content: space-between; padding: 6px 7px; font-variant-numeric: tabular-nums; }
+.mb-lv b { font-family: 'Literata', serif; font-weight: 500; font-size: 16px; line-height: 20px; }
+.mb-lv span { font-size: 11px; align-self: flex-end; }
+.mb-lv.done { background: var(--surface2); color: var(--text); border-color: var(--line2); }
+.mb-lv.now { background: var(--surface2); color: var(--gold); border-color: var(--gold); }
+
+/* mastery block on a trick */
+.mb-mastery { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); padding: 16px 20px; margin: 0 0 16px; }
+.mb-mastery .k { font-size: 12px; color: var(--text3); }
+.mb-mastery .name { font-family: 'Literata', serif; font-size: 22px; line-height: 28px; color: var(--gold); margin: 2px 0 0; }
+.mb-mastery .name.none { color: var(--text2); }
+.mb-mastery .sub { font-size: 13px; color: var(--text2); margin-top: 8px; }
+
+/* position badge in program / routine rows, small segmented switch, journal show tag */
+.mb-tag { font-size: 12px; color: var(--text3); }
+.mb-photo-empty { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: center; border: 1px solid var(--line);
+  border-radius: var(--r-card); padding: 16px; margin: 16px 0; background: var(--surface); }
+.mb-photo-empty .ph { aspect-ratio: 1; border-radius: 8px; background: var(--img) center / cover no-repeat; }
+.mb-photo-empty b { display: block; font-family: 'Literata', serif; font-weight: 500; font-size: 18px; margin-bottom: 4px; }
+.mb-photo-empty span { color: var(--text2); font-size: 14px; }
+.mb-reason { font-size: 12px; color: var(--text3); }
+
+@media (max-width: 640px) {
+  .mb-hero { padding: 20px 16px; }
+  .mb-hero::before { width: 100%; opacity: .35; }
+  .mb-hero::after { background: linear-gradient(90deg, var(--surface) 30%, rgba(30,34,43,.6)); }
+  .mb-photo-empty { grid-template-columns: 88px minmax(0, 1fr); gap: 16px; }
+  .mb-levels { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+}

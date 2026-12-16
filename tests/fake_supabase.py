@@ -10,7 +10,11 @@ FMT = "%Y-%m-%dT%H:%M:%S.%f+00:00"
 KEYS = {"trick_formats": ("trick_id", "format"), "trick_props": ("trick_id", "prop_id"),
         "performance_props": ("performance_id", "prop_id"), "trick_ratings": ("trick_id",)}
 TABLES = ["categories", "tricks", "props", "trick_formats", "trick_props", "performances", "performance_props",
-          "trick_ratings", "videos", "routines", "routine_tricks"]
+          "trick_ratings", "videos", "routines", "routine_tricks", "combos", "combo_tricks", "show_events", "seasons",
+          "season_events"]
+NEW_RATINGS = ("effect", "ease", "reliability", "improv", "appeal", "surprise", "beauty", "impossible", "memorable", "wow",
+               "interactive", "tech_difficulty", "prep_speed", "versatility", "compact")
+POINTS = {"learned": 1, "performance": 3, "show": 5}
 DEFAULT_CATS = [("trick", "Карточные"), ("trick", "МКР"), ("trick", "Прочий реквизит"), ("prop", "Карты"), ("prop", "Монеты"),
                 ("prop", "Кольца"), ("prop", "Резинки"), ("prop", "Верёвки"), ("prop", "Платки"), ("prop", "Губки"),
                 ("prop", "Специальный реквизит"), ("prop", "Бытовые предметы"), ("prop", "Другое")]
@@ -66,43 +70,84 @@ class FakeClient:
         self.data[table] = [r for r in self.data[table] if id(r) not in ids]
         for r in rows:
             if table == "tricks":
-                for child in ("trick_formats", "trick_props", "trick_ratings", "videos", "routine_tricks"):
+                self.drop_events("trick_id", r["id"])
+                for child in ("trick_formats", "trick_props", "trick_ratings", "videos", "routine_tricks", "combo_tricks"):
                     self.data[child] = [x for x in self.data[child] if x["trick_id"] != r["id"]]
                 for p in [p for p in self.data["performances"] if p["trick_id"] == r["id"]]:
                     self.delete_rows("performances", [p])
             elif table == "props":
                 self.data["trick_props"] = [x for x in self.data["trick_props"] if x["prop_id"] != r["id"]]
+                for x in self.data["props"]:
+                    if x.get("parent_prop_id") == r["id"]:
+                        x["parent_prop_id"] = None
+            elif table == "combos":
+                self.data["combo_tricks"] = [x for x in self.data["combo_tricks"] if x["combo_id"] != r["id"]]
+            elif table == "show_events":
+                self.drop_events("show_event_id", r["id"])
+                for p in [p for p in self.data["performances"] if p.get("show_event_id") == r["id"]]:
+                    self.delete_rows("performances", [p])
             elif table == "performances":
+                self.drop_events("performance_id", r["id"])
                 self.data["performance_props"] = [x for x in self.data["performance_props"] if x["performance_id"] != r["id"]]
             elif table == "routines":
                 self.data["routine_tricks"] = [x for x in self.data["routine_tricks"] if x["routine_id"] != r["id"]]
 
+    def check_combo_trick(self, row):
+        trick = next(t for t in self.data["tricks"] if t["id"] == row["trick_id"])
+        if not trick.get("routine_ok"):
+            raise APIError("combo_trick_not_allowed")
+        others = [x for x in self.data["combo_tricks"] if x["trick_id"] == row["trick_id"]]
+        if any(x["combo_id"] == row["combo_id"] for x in others) or (others and not trick.get("routine_multi")):
+            raise APIError("combo_trick_in_use")
+
+    def drop_events(self, col, value):
+        self.data["season_events"] = [e for e in self.data["season_events"] if e.get(col) != value]
+
+    def award(self, kind, **ref):
+        """Same rules as the season_award() trigger: active season only, one award per source, never twice."""
+        season = next((x for x in self.data["seasons"] if x["status"] == "active"), None)
+        col = {"learned": "trick_id", "performance": "performance_id", "show": "show_event_id"}[kind]
+        if not season or any(e["season_id"] == season["id"] and e["kind"] == kind and e.get(col) == ref[col]
+                             for e in self.data["season_events"]):
+            return
+        self.data["season_events"].append(self.fill("season_events", dict(season_id=season["id"], kind=kind,
+                                                                         points=POINTS[kind], **ref)))
+
+    def new_season(self, number, name_ru, name_en):
+        self.data["seasons"].append(self.fill("seasons", dict(number=number, name_ru=name_ru, name_en=name_en, status="active",
+                                                              started_at=now(), ended_at=None, final_points=None, final_level=None)))
+
     def fill(self, table, row):
         row = dict(row)
         row.setdefault("owner_id", self.user)
-        if table in ("categories", "tricks", "props", "performances", "videos", "routines", "routine_tricks"):
+        if table in ("categories", "tricks", "props", "performances", "videos", "routines", "routine_tricks", "combos", "combo_tricks",
+                     "show_events", "seasons", "season_events"):
             row.setdefault("id", str(uuid.uuid4()))
-        if table in ("categories", "tricks", "props", "performances", "videos", "routines"):
+        if table in ("categories", "tricks", "props", "performances", "videos", "routines", "combos", "show_events", "seasons",
+                     "season_events"):
             row.setdefault("created_at", now())
-        if table in ("categories", "tricks", "props", "performances", "routines", "trick_ratings"):
+        if table in ("categories", "tricks", "props", "performances", "routines", "combos", "trick_ratings"):
             row["updated_at"] = now()
         defaults = {"tricks": dict(status="new", needs_prep=False, needs_special_props=False, audiences=[],
                                    favorite=False, needs_assistant=False, description=None, difficulty=None,
                                    duration_sec=None, repeatable=None, tutorial_url=None, notes=None,
-                                   extra_props_text=None, cover_path=None),
+                                   extra_props_text=None, cover_path=None, prep_level=None, routine_ok=False, routine_multi=False),
                     "props": dict(quantity=1, availability="in_stock", description=None, condition=None, photo_path=None,
-                                  storage_place=None, notes=None, acquired_on=None, cost=None, shop_url=None),
+                                  storage_place=None, notes=None, acquired_on=None, cost=None, shop_url=None, parent_prop_id=None),
                     "trick_props": dict(role="main"), "videos": dict(kind="performance", url=None, storage_path=None),
-                    "trick_ratings": dict(effect=None, ease=None, reliability=None, improv=None, appeal=None),
+                    "trick_ratings": {k: None for k in NEW_RATINGS},
+                    "combos": dict(description=None, show_type=None, cover_path=None),
+                    "combo_tricks": dict(comment=None, duration_sec=None),
+                    "show_events": dict(program_id=None, combo_id=None, place=None, audience_name=None, spectators=None, comment=None),
                     "routines": dict(description=None, show_type=None, cover_path=None),
                     "routine_tricks": dict(comment=None, duration_sec=None),
-                    "performances": dict(place=None, audience_name=None, spectators=None, comment=None)}
+                    "performances": dict(place=None, audience_name=None, spectators=None, comment=None, show_event_id=None)}
         for k, v in defaults.get(table, {}).items():
             row.setdefault(k, v)
         return row
 
     def check(self, table, row):
-        if table in ("tricks", "props", "routines") and not (row.get("name") or "").strip():
+        if table in ("tricks", "props", "routines", "combos") and not (row.get("name") or "").strip():
             raise APIError("name is required")
         if table == "videos" and sum(row.get(k) is not None for k in ("url", "storage_path")) != 1:
             raise APIError("a video needs exactly one source")
@@ -163,7 +208,11 @@ class _Query:
             new = [db.fill(t, r) for r in (self.payload if isinstance(self.payload, list) else [self.payload])]
             for r in new:
                 db.check(t, r)
+                if t == "combo_tricks":
+                    db.check_combo_trick(r)
                 db.data[t].append(r)
+                if t == "performances":
+                    db.award("performance", performance_id=r["id"])
             return _Resp(data=copy.deepcopy(new))
         if self.op == "upsert":
             out = []
@@ -183,7 +232,10 @@ class _Query:
             return _Resp(data=copy.deepcopy(out))
         if self.op == "update":
             for r in rows:
+                was = r.get("status")
                 r.update(self.payload)
+                if t == "tricks" and was != "learned" and r.get("status") == "learned":
+                    db.award("learned", trick_id=r["id"])
                 if "updated_at" in r:
                     r["updated_at"] = now()
                 db.check(t, r)
@@ -217,6 +269,7 @@ class _Rpc:
             if not db.data["categories"]:
                 for i, (kind, name) in enumerate(DEFAULT_CATS):
                     db.data["categories"].append(db.fill("categories", dict(kind=kind, name=name, sort=i)))
+                db.new_season(1, "Зимняя иллюзия", "Winter Illusion")
                 import os
                 if os.environ.get("MAGICBOOK_SEED"):
                     from tests.seed import seed
@@ -234,6 +287,20 @@ class _Rpc:
                     if r["id"] == item and r["routine_id"] == p["p_routine"]:
                         r["position"] = n
             return _Resp(data=None)
+        if self.name == "reorder_combo":
+            for n, item in enumerate(p["p_items"], 1):
+                for r in db.data["combo_tricks"]:
+                    if r["id"] == item and r["combo_id"] == p["p_combo"]:
+                        r["position"] = n
+            return _Resp(data=None)
+        if self.name == "save_show":
+            return _Resp(data=self._save_show(p["p"]))
+        if self.name == "start_next_season":
+            cur = next(x for x in db.data["seasons"] if x["status"] == "active")
+            pts = sum(e["points"] for e in db.data["season_events"] if e["season_id"] == cur["id"])
+            cur.update(status="archived", ended_at=now(), final_points=pts, final_level=p["p_level"])
+            db.new_season(cur["number"] + 1, p["p_name_ru"], p["p_name_en"])
+            return _Resp(data=None)
         if self.name == "restore_backup":
             for t in TABLES:
                 for row in p["p"].get(t, []):
@@ -248,14 +315,20 @@ class _Rpc:
         db, tid = self.db, p["id"]
         row = {k: p.get(k) for k in ("name", "description", "category_id", "status", "difficulty", "duration_sec",
                                      "repeatable", "tutorial_url", "notes", "cover_path", "extra_props_text")}
+        for k in ("prep_level", "routine_ok", "routine_multi"):
+            if k in p:
+                row[k] = p[k]
         row.update(needs_prep=bool(p.get("needs_prep")), needs_special_props=bool(p.get("needs_special_props")),
                    needs_assistant=bool(p.get("needs_assistant")), favorite=bool(p.get("favorite")),
                    audiences=list(p.get("audiences") or []))
         hit = next((r for r in db.data["tricks"] if r["id"] == tid), None)
         if hit:
+            was = hit["status"]
             hit.update(row)
             hit["updated_at"] = now()
             db.check("tricks", hit)
+            if was != "learned" and hit["status"] == "learned":
+                db.award("learned", trick_id=tid)
         else:
             r = db.fill("tricks", {"id": tid, **row})
             db.check("tricks", r)
@@ -281,10 +354,32 @@ class _Rpc:
             hit.update(row)
         else:
             db.data["performances"].append(db.fill("performances", {"id": pid, **row}))
+            db.award("performance", performance_id=pid)
         db.data["performance_props"] = [x for x in db.data["performance_props"] if x["performance_id"] != pid]
         for prop in p.get("prop_ids") or []:
             db.data["performance_props"].append(db.fill("performance_props", dict(performance_id=pid, prop_id=prop)))
         return pid
+
+
+    def _save_show(self, p):
+        db, sid = self.db, p["id"]
+        if any(x["id"] == sid for x in db.data["show_events"]):
+            return sid
+        if not p.get("items"):
+            raise APIError("a show needs at least one performed trick")
+        db.data["show_events"].append(db.fill("show_events", {
+            "id": sid, **{k: p.get(k) for k in ("kind", "program_id", "combo_id", "title", "performed_at", "place",
+                                                  "audience_name", "spectators", "comment")}}))
+        db.award("show", show_event_id=sid)
+        for item in p["items"]:
+            pid = str(uuid.uuid4())
+            db.data["performances"].append(db.fill("performances", dict(
+                id=pid, trick_id=item["trick_id"], performed_at=p["performed_at"], place=p.get("place"),
+                audience_name=p.get("audience_name"), spectators=p.get("spectators"), show_event_id=sid)))
+            db.award("performance", performance_id=pid)
+            for prop in item.get("prop_ids") or []:
+                db.data["performance_props"].append(db.fill("performance_props", dict(performance_id=pid, prop_id=prop)))
+        return sid
 
 
 class _Auth:

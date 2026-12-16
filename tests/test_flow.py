@@ -2,7 +2,9 @@ import json
 
 import pytest
 
-from database import backup, performances as dbp, props as dbprops, ratings as dbr, routines as dbro, tricks as dbt
+from database import backup, performances as dbp, props as dbprops, ratings as dbr, tricks as dbt
+from database.playlists import PROGRAMS, ROUTINES
+from database import seasons as dbs
 from database.connection import load_snapshot
 from services import catalog, statistics as st
 from tests.fake_supabase import APIError, FakeClient
@@ -51,10 +53,11 @@ def test_main_scenario(db):
     assert [p["name"] for p in v["main_props"]] == ["Bicycle"] and [p["name"] for p in v["extra_props"]] == ["Монета Моргана"]
     assert v["formats"] == ["closeup", "micro"] and v["plays"] == 0 and v["rating"] is None
 
-    dbr.save_rating(db, tid, dict(effect=5, ease=4, reliability=5, improv=3, appeal=5))
-    assert view(db)["tricks"][tid]["rating"] == 4.4
-    dbr.save_rating(db, tid, dict(effect=1, ease=4, reliability=5, improv=3, appeal=5))   # change one criterion
-    assert view(db)["tricks"][tid]["rating"] == 3.6
+    dbr.save_rating(db, tid, dict(effect=5, tech_difficulty=2, reliability=5, improv=3, appeal=5))
+    r = view(db)["tricks"][tid]
+    assert r["rating"] == 4.5 and r["rating_filled"] == 4 and r["rating_total"] == 5   # difficulty counted as filled, not in mean
+    dbr.save_rating(db, tid, dict(effect=1, tech_difficulty=5, reliability=5, improv=3, appeal=5))   # change one criterion
+    assert view(db)["tricks"][tid]["rating"] == 3.5
 
     p1, p2 = show(db, tid, [deck]), show(db, tid, [deck, coin], "2026-12-05T20:00:00+00:00")
     v = view(db)
@@ -100,36 +103,114 @@ def test_prop_in_journal_cannot_be_deleted_but_unused_can(db):
     assert [p["id"] for p in view(db)["tricks"][tid]["main_props"]] == [used]
 
 
-def test_deleting_trick_removes_its_history_and_routine_slots(db):
+def test_deleting_trick_removes_its_history_and_playlist_slots(db):
     tid = make_trick(db)
     show(db, tid, [])
     rid = new_id()
-    dbro.save_routine(db, rid, {"name": "Друзья"})
-    dbro.add_trick(db, rid, tid, 1)
+    PROGRAMS.save(db, rid, {"name": "Друзья"})
+    PROGRAMS.add_trick(db, rid, tid, 1)
     dbt.add_video(db, tid, "v", url="https://youtu.be/x")
     dbt.delete_trick(db, tid)
     snap = load_snapshot(db)
     assert not snap["tricks"] and not snap["performances"] and not snap["routine_tricks"] and not snap["videos"]
-    assert len(snap["routines"]) == 1
+    assert len(snap["routines"]) == 1 and not snap["season_events"]
 
 
-def test_routine_order_and_summary(db):
+def test_program_order_and_summary(db):
     deck = make_prop(db)
     a = make_trick(db, "A", main_props=[deck], duration_sec=120, status="learned")
     b = make_trick(db, "B", main_props=[deck], duration_sec=60, status="new", needs_prep=True)
     rid = new_id()
-    dbro.save_routine(db, rid, {"name": "Программа"})
-    dbro.add_trick(db, rid, a, 1), dbro.add_trick(db, rid, b, 2)
-    items = [r for r in db.data["routine_tricks"]]
-    dbro.reorder(db, rid, [items[1]["id"], items[0]["id"]])
+    PROGRAMS.save(db, rid, {"name": "Программа"})
+    PROGRAMS.add_trick(db, rid, a, 1), PROGRAMS.add_trick(db, rid, b, 2)
+    items = list(db.data["routine_tricks"])
+    PROGRAMS.reorder(db, rid, [items[1]["id"], items[0]["id"]])
     v = view(db)
     ordered = sorted(v["routine_tricks"], key=lambda r: r["position"])
     assert [r["trick_id"] for r in ordered] == [b, a]
-    s = st.routine_summary(ordered, v["tricks"])
+    s = st.playlist_summary(ordered, v["tricks"], v["props"])
     assert s["duration_sec"] == 180 and s["unique_props"] == 1 and {w["kind"] for w in s["warnings"]} == {"unlearned", "prep"}
-    dbro.update_item(db, ordered[0]["id"], "открыть", 300)
-    s = st.routine_summary(view(db)["routine_tricks"], view(db)["tricks"])
+    PROGRAMS.update_item(db, ordered[0]["id"], "открыть", 300)
+    s = st.playlist_summary(view(db)["routine_tricks"], view(db)["tricks"], view(db)["props"])
     assert s["duration_sec"] == 420
+
+
+def points(db):
+    s = view(db)["season"]
+    return s["points"], s["level"]
+
+
+def test_season_points_are_events_and_idempotent(db):
+    assert view(db)["season"]["number"] == 1 and points(db) == (0, 0)
+    tid = make_trick(db, status="new")
+    dbt.set_status(db, tid, "learned")
+    dbt.set_status(db, tid, "learning"), dbt.set_status(db, tid, "learned")      # back and forth: still +1 once
+    assert points(db) == (1, 0)
+    pid = show(db, tid, [])
+    dbp.save_performance(db, {"id": pid, "trick_id": tid, "performed_at": "2026-12-02T20:00:00+00:00", "prop_ids": []})  # edit
+    assert points(db) == (4, 1)
+    dbp.delete_performance(db, pid)
+    assert points(db) == (1, 0)
+    assert [e["label"] for e in view(db)["season"]["events"]] == ["Выучил фокус"]
+
+
+def test_show_of_a_program_awards_5_plus_3_per_performed_trick(db):
+    a, b, c = make_trick(db, "A"), make_trick(db, "B"), make_trick(db, "C")
+    sid = new_id()
+    payload = dict(id=sid, kind="program", program_id=None, combo_id=None, title="Вечер", performed_at="2026-12-03T19:00:00+00:00",
+                   items=[dict(trick_id=a, prop_ids=[]), dict(trick_id=b, prop_ids=[])])      # c skipped
+    dbp.save_show(db, payload), dbp.save_show(db, payload)                                  # double click
+    v = view(db)
+    assert points(db) == (11, 4) and v["tricks"][a]["plays"] == 1 and v["tricks"][c]["plays"] == 0
+    with pytest.raises(APIError):
+        dbp.save_show(db, {**payload, "id": new_id(), "items": []})
+    dbp.delete_show(db, sid)
+    assert points(db) == (0, 0) and not view(db)["performances"]
+
+
+def test_routine_rules_and_deck_in_summary(db):
+    deck = make_prop(db, "Колода")
+    gimmick = make_prop(db, "Икар")
+    dbprops.set_parent(db, gimmick, deck)
+    ok = make_trick(db, "Годный", routine_ok=True, main_props=[gimmick])
+    multi = make_trick(db, "Многократный", routine_ok=True, routine_multi=True)
+    no = make_trick(db, "Не для рутин")
+    r1, r2 = new_id(), new_id()
+    ROUTINES.save(db, r1, {"name": "Р1"}), ROUTINES.save(db, r2, {"name": "Р2"})
+    with pytest.raises(APIError, match="combo_trick_not_allowed"):
+        ROUTINES.add_trick(db, r1, no, 1)
+    ROUTINES.add_trick(db, r1, ok, 1), ROUTINES.add_trick(db, r1, multi, 2)
+    with pytest.raises(APIError, match="combo_trick_in_use"):
+        ROUTINES.add_trick(db, r2, ok, 1)                  # one-routine trick is taken
+    with pytest.raises(APIError, match="combo_trick_in_use"):
+        ROUTINES.add_trick(db, r1, multi, 3)               # never twice in one routine
+    ROUTINES.add_trick(db, r2, multi, 1)
+    v = view(db)
+    assert v["tricks"][ok]["combo_count"] == 1 and v["tricks"][multi]["combo_count"] == 2
+    items = [i for i in v["combo_tricks"] if i["combo_id"] == r1]
+    s = st.playlist_summary(items, v["tricks"], v["props"])
+    assert {p["name"] for p in s["props"]} == {"Икар", "Колода"}
+    assert next(p for p in s["props"] if p["name"] == "Колода")["reasons"] == ["Икар"]
+    dbprops.set_parent(db, gimmick, None)
+    assert {p["name"] for p in st.playlist_summary(items, view(db)["tricks"], view(db)["props"])["props"]} == {"Икар"}
+
+
+def test_deleting_deck_keeps_gimmick(db):
+    deck, g = make_prop(db, "Колода"), make_prop(db, "Икар")
+    dbprops.set_parent(db, g, deck)
+    assert view(db)["props"][deck]["gimmick_ids"] == [g]
+    dbprops.delete_prop(db, deck)
+    assert view(db)["props"][g]["parent_prop_id"] is None
+
+
+def test_next_season_archives_and_starts_from_zero(db):
+    tid = make_trick(db)
+    show(db, tid, [])
+    mastery_before = view(db)["tricks"][tid]["mastery"]["level"]
+    dbs.start_next(db, "Весна", "Spring", 1)
+    v = view(db)
+    assert v["season"]["number"] == 2 and v["season"]["points"] == 0 and v["season"]["name_en"] == "Spring"
+    assert v["past_seasons"][0]["points"] == 3 and v["tricks"][tid]["mastery"]["level"] == mastery_before == 1
 
 
 def test_video_needs_exactly_one_source(db):

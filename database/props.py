@@ -1,5 +1,7 @@
-FIELDS = ["name", "category_id", "description", "quantity", "condition", "availability", "photo_path",
-          "storage_place", "notes", "acquired_on", "cost", "shop_url"]
+# storage_place, acquired_on, cost and shop_url are no longer in the interface; they are not listed here so that
+# saving a prop never touches what is already stored in those columns.
+FIELDS = ["name", "category_id", "description", "quantity", "condition", "availability", "photo_path", "notes",
+          "parent_prop_id"]
 
 
 def save_prop(db, prop_id: str, data: dict):
@@ -16,3 +18,8 @@ def set_quantity(db, prop_id: str, qty: int):
 def delete_prop(db, prop_id: str):
     """Fails (by design) if the prop appears in the performance journal — history must stay readable."""
     db.table("props").delete().eq("id", prop_id).execute()
+
+
+def set_parent(db, prop_id: str, deck_id):
+    """Ties a gimmick to the deck it belongs to (None removes the link)."""
+    db.table("props").update({"parent_prop_id": deck_id}).eq("id", prop_id).execute()

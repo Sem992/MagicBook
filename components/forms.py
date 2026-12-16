@@ -3,11 +3,12 @@ from datetime import datetime
 
 import streamlit as st
 
-from database import performances as dbp, props as dbprops, routines as dbro, tricks as dbt
+from database import performances as dbp, playlists, props as dbprops, tricks as dbt
 from services import session, storage
 from services.validation import validate_prop, validate_trick
 from utils import helpers
-from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, FORMATS, IMAGE_TYPES, SHOW_TYPES, STATUSES)
+from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, DECK_CATEGORY, FORMATS, IMAGE_TYPES, PREP_LEVELS,
+                             SHOW_TYPES, STATUSES)
 from utils.helpers import clean, new_id
 
 
@@ -55,6 +56,9 @@ def trick_dialog(trick_id: str | None = None):
     prep = c1.toggle("Нужна подготовка", value=t["needs_prep"] if t else False, key=k("prep"))
     special = c2.toggle("Нужен спецреквизит", value=t["needs_special_props"] if t else False, key=k("special"))
     helper = c3.toggle("Нужен помощник", value=t["needs_assistant"] if t else False, key=k("helper"))
+    prep_level = st.segmented_control("Объём подготовки", list(PREP_LEVELS), format_func=PREP_LEVELS.get, key=k("preplvl"),
+                                      default=t["prep_level"] if t else None,
+                                      help="Характеристика самого фокуса, не статус изучения. Можно оставить пустым.")
     pids = [p["id"] for p in props]
     main = st.multiselect("Основной реквизит", pids, format_func=pfmt, key=k("main"),
                           default=[p["id"] for p in t["main_props"]] if t else [],
@@ -80,6 +84,12 @@ def trick_dialog(trick_id: str | None = None):
                                    default=t["repeatable"] if t else None,
                                    format_func={True: "Можно повторять", False: "Нельзя сразу"}.get)
 
+    st.markdown("**Рутины**")
+    c1, c2 = st.columns(2)
+    r_ok = c1.toggle("Подходит для рутины", value=t["routine_ok"] if t else False, key=k("rok"))
+    r_multi = c2.toggle("Можно использовать в нескольких рутинах", value=t["routine_multi"] if t else False,
+                        key=k("rmulti"), disabled=not r_ok)
+
     st.markdown("**Материалы**")
     url = st.text_input("Ссылка на обучение", value=(t["tutorial_url"] or "") if t else "", key=k("url"),
                         placeholder="https://")
@@ -92,7 +102,8 @@ def trick_dialog(trick_id: str | None = None):
                        extra_props=extra, extra_props_text=clean(extra_text), difficulty=diff,
                        duration_sec=int(minutes * 60 + seconds) or None, audiences=aud, repeatable=rep,
                        tutorial_url=clean(url), notes=clean(notes), formats=formats,
-                       favorite=t["favorite"] if t else False, cover_path=t["cover_path"] if t else None)
+                       favorite=t["favorite"] if t else False, cover_path=t["cover_path"] if t else None,
+                       prep_level=prep_level, routine_ok=r_ok, routine_multi=r_ok and r_multi)
         errors = validate_trick(payload)
         if errors:
             st.error(" ".join(errors.values()))
@@ -104,7 +115,9 @@ def trick_dialog(trick_id: str | None = None):
         if path:
             storage.remove(session.db(), payload["cover_path"])
             payload["cover_path"] = path
+        before = session.progress()
         if session.act(dbt.save_trick, payload, ok="Фокус сохранён"):
+            session.announce(before)
             st.session_state.pop("_new_trick", None)
             st.session_state["trick_id"] = tid
             st.rerun()
@@ -126,25 +139,23 @@ def prop_dialog(prop_id: str | None = None):
     qty = c2.number_input("Количество", 0, 100000, p["quantity"] if p else 1, key=k("qty"))
     avail = c3.selectbox("Наличие", list(AVAILABILITY), format_func=AVAILABILITY.get, key=k("avail"),
                          index=list(AVAILABILITY).index(p["availability"]) if p else 0)
-    c1, c2 = st.columns(2)
     cond_i = list(CONDITIONS).index(p["condition"]) if p and p["condition"] else None
-    cond = c1.selectbox("Состояние", list(CONDITIONS), format_func=CONDITIONS.get, index=cond_i, key=k("cond"),
+    cond = st.selectbox("Состояние", list(CONDITIONS), format_func=CONDITIONS.get, index=cond_i, key=k("cond"),
                         placeholder="Не указано")
-    place = c2.text_input("Место хранения", value=(p["storage_place"] or "") if p else "", key=k("place"))
     desc = st.text_area("Описание", value=(p["description"] or "") if p else "", key=k("desc"), height=72)
     notes = st.text_area("Личные заметки", value=(p["notes"] or "") if p else "", key=k("notes"), height=72)
-    c1, c2, c3 = st.columns(3)
-    bought = c1.date_input("Дата приобретения", value=datetime.fromisoformat(p["acquired_on"]).date() if p and p["acquired_on"] else None,
-                           key=k("bought"), format="DD.MM.YYYY")
-    cost = c2.number_input("Стоимость", 0.0, 10_000_000.0, float(p["cost"]) if p and p["cost"] is not None else None,
-                           step=50.0, key=k("cost"))
-    shop = c3.text_input("Ссылка на магазин", value=(p["shop_url"] or "") if p else "", key=k("shop"), placeholder="https://")
+    parent = p["parent_prop_id"] if p else None
+    if not (p and p["gimmick_ids"]):  # a deck that already has gimmicks is not itself a gimmick
+        decks = [x["id"] for x in sorted(d["props"].values(), key=lambda x: x["name"].lower())
+                 if x["id"] != pid and (x["category_name"] == DECK_CATEGORY or x["id"] == parent)]
+        parent = st.selectbox("Гиммик для колоды", decks, key=k("deck"), format_func=lambda i: d["props"][i]["name"],
+                              index=decks.index(parent) if parent in decks else None, placeholder="Не привязан к колоде",
+                              help="Если фокус использует этот гиммик, нужная колода попадёт в список реквизита сама.")
     photo = st.file_uploader("Фотография", type=IMAGE_TYPES, key=k("photo"))
 
     if st.button("Сохранить", type="primary", key=k("save")):
         data = dict(name=clean(name) or "", category_id=cat, quantity=int(qty), availability=avail, condition=cond,
-                    storage_place=clean(place), description=clean(desc), notes=clean(notes),
-                    acquired_on=bought.isoformat() if bought else None, cost=cost, shop_url=clean(shop),
+                    description=clean(desc), notes=clean(notes), parent_prop_id=parent,
                     photo_path=p["photo_path"] if p else None)
         errors = validate_prop(data)
         if errors:
@@ -201,22 +212,28 @@ def performance_dialog(perf_id: str | None = None, trick_id: str | None = None):
         performed = datetime.combine(day, time).replace(tzinfo=helpers.tz()).isoformat()
         payload = dict(id=pid, trick_id=tid, performed_at=performed, place=clean(place), audience_name=clean(who),
                        spectators=int(n) if n is not None else None, comment=clean(comment), prop_ids=used)
+        before = session.progress()
         if session.act(dbp.save_performance, payload, ok="Показ записан"):
+            session.announce(before)
             st.session_state.pop("_new_perf", None)
             st.rerun()
 
 
-@st.dialog("Программа")
-def routine_dialog(routine_id: str | None = None):
-    d = session.data()
-    r = next((x for x in d["routines"] if x["id"] == routine_id), None) if routine_id else None
-    rid = routine_id or _new_id("_new_routine")
-    k = lambda n: f"rt_{rid}_{n}"
+LABELS = {"program": ("Программа", "Программа сохранена"), "routine": ("Рутина", "Рутина сохранена")}
+
+
+@st.dialog("Название и обложка")
+def playlist_dialog(kind: str, pid: str | None = None):
+    """Create or edit a program (kind="program") or a routine (kind="routine")."""
+    pl, d = playlists.BY_KIND[kind], session.data()
+    r = next((x for x in d[pl.table] if x["id"] == pid), None) if pid else None
+    rid = pid or _new_id(f"_new_{kind}")
+    k = lambda n: f"pl_{rid}_{n}"
     name = st.text_input("Название *", value=r["name"] if r else "", key=k("name"))
     kinds = SHOW_TYPES
     cur = r["show_type"] if r and r["show_type"] in kinds else None
-    show = st.selectbox("Тип выступления", kinds, index=kinds.index(cur) if cur else None, key=k("type"),
-                        placeholder="Не указан")
+    show = st.selectbox("Тип выступления" if kind == "program" else "Тип или формат", kinds,
+                        index=kinds.index(cur) if cur else None, key=k("type"), placeholder="Не указан")
     desc = st.text_area("Описание", value=(r["description"] or "") if r else "", key=k("desc"), height=80)
     cover = st.file_uploader("Обложка", type=IMAGE_TYPES, key=k("cover"))
     if st.button("Сохранить", type="primary", key=k("save")):
@@ -229,9 +246,55 @@ def routine_dialog(routine_id: str | None = None):
             return
         data = dict(name=name.strip(), description=clean(desc), show_type=show,
                     cover_path=path or (r["cover_path"] if r else None))
-        if session.act(dbro.save_routine, rid, data, ok="Программа сохранена"):
-            st.session_state.pop("_new_routine", None)
-            st.session_state["routine_id"] = rid
+        if session.act(pl.save, rid, data, ok=LABELS[kind][1]):
+            st.session_state.pop(f"_new_{kind}", None)
+            st.session_state[f"{kind}_id"] = rid
+            st.rerun()
+
+
+@st.dialog("Записать выступление", width="large")
+def show_dialog(kind: str | None = None, pid: str | None = None):
+    """A real performance of a whole program or routine: one journal row per trick that was actually shown."""
+    d = session.data()
+    options = [(pl.kind, x["id"], f'{LABELS[pl.kind][0]} · {x["name"]}') for pl in playlists.BY_KIND.values()
+               for x in sorted(d[pl.table], key=lambda x: x["name"].lower())
+               if any(i[pl.fk] == x["id"] for i in d[pl.items])]
+    if not options:
+        st.info("Сначала соберите программу или рутину хотя бы из одного фокуса.")
+        return
+    sid = _new_id("_new_show")
+    start = next((i for i, o in enumerate(options) if o[:2] == (kind, pid)), None)
+    pick = st.selectbox("Что исполнено *", range(len(options)), index=start, format_func=lambda i: options[i][2],
+                        key=f"sh_{sid}_pick", placeholder="Программа или рутина")
+    if pick is None:
+        return
+    kind, pid, label = options[pick]
+    pl = playlists.BY_KIND[kind]
+    title = next(x["name"] for x in d[pl.table] if x["id"] == pid)
+    items = sorted([i for i in d[pl.items] if i[pl.fk] == pid], key=lambda i: i["position"])
+    k = lambda n: f"sh_{sid}_{pid}_{n}"
+    st.markdown('<div class="mb-section">Что действительно показано</div>', unsafe_allow_html=True)
+    done = [i for n, i in enumerate(items, 1)
+            if st.checkbox(f'{n}. {d["tricks"][i["trick_id"]]["name"]}', value=True, key=k(f"it_{i['id']}"))]
+    when = datetime.now(helpers.tz())
+    c1, c2 = st.columns(2)
+    day = c1.date_input("Дата *", value=when.date(), key=k("day"), format="DD.MM.YYYY")
+    time = c2.time_input("Время", value=when.time().replace(second=0, microsecond=0), key=k("time"))
+    c1, c2, c3 = st.columns([2, 2, 1])
+    place = c1.text_input("Где", key=k("place"))
+    who = c2.text_input("Для кого", key=k("who"))
+    n = c3.number_input("Зрителей", 0, 100000, None, key=k("n"))
+    comment = st.text_area("Комментарий", key=k("comment"), height=72)
+    st.caption("Пропущенные номера в журнал не попадают. Каждый показанный фокус получит свой показ, а выступление целиком — отдельную награду сезона.")
+    if st.button("Записать выступление", type="primary", key=k("save"), disabled=not done):
+        payload = dict(id=sid, kind=kind, title=title, performed_at=datetime.combine(day, time).replace(tzinfo=helpers.tz()).isoformat(),
+                       place=clean(place), audience_name=clean(who), spectators=int(n) if n is not None else None,
+                       comment=clean(comment), items=[dict(trick_id=i["trick_id"], prop_ids=d["tricks"][i["trick_id"]]["prop_ids"]) for i in done],
+                       **{pl.show_fk: pid})
+        before = session.progress()
+        if session.act(dbp.save_show, payload, ok="Выступление записано"):
+            session.announce(before)
+            st.session_state.pop("_new_show", None)
             st.rerun()
 
 

@@ -13,6 +13,8 @@ with c1:
     ui.page_header("Журнал показов", f"{len(perfs)} записей · учитываются только реальные показы")
 if c2.button("Записать показ", type="primary", icon=":material/add:", use_container_width=True):
     forms.performance_dialog()
+if st.button("Записать выступление с программой или рутиной", icon=":material/playlist_add_check:"):
+    forms.show_dialog()
 
 if not perfs:
     ui.empty_state("Показов пока нет", "Записывайте каждый реальный показ: счётчики, рейтинги и аналитика пересчитаются сами.")
@@ -38,6 +40,8 @@ for p in found[:limit]:
         with c1:
             if st.button(p["trick_name"], key=f"pt_{p['id']}", type="tertiary"):
                 sidebar.open_trick(p["trick_id"])
+            if p.get("show_title"):
+                st.markdown(f'<div class="mb-tag">Выступление: {ui.esc(p["show_title"])}</div>', unsafe_allow_html=True)
             who = " · ".join(x for x in (p["place"], p["audience_name"], f'{p["spectators"]} зрит.' if p["spectators"] else None) if x)
             props = ", ".join(d["props"][i]["name"] for i in p["prop_ids"] if i in d["props"])
             st.markdown(f'<div class="mb-sub">{ui.esc(who) or "Место и зрители не указаны"}</div>'
