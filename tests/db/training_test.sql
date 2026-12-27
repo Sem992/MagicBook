@@ -6,26 +6,29 @@ set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 
 do $$
 declare
-  card_cat uuid; trick_cat uuid;
-  deck uuid := gen_random_uuid(); trick_id uuid := gen_random_uuid();
-  dump jsonb; season_id uuid;
+  card_cat uuid;
+  trick_cat uuid;
+  deck_id uuid := gen_random_uuid();
+  v_trick_id uuid := gen_random_uuid();
+  dump jsonb;
+  season_id uuid;
 begin
   select id into card_cat from public.categories where kind='prop' and name='Карты' limit 1;
   select id into trick_cat from public.categories where kind='trick' and name='Карточные' limit 1;
   insert into public.props(id,name,category_id,quantity,availability)
-    values(deck,'Bicycle Training Deck',card_cat,1,'in_stock');
-  perform public.save_trick(jsonb_build_object('id',trick_id,'name','Training Trick',
+    values(deck_id,'Bicycle Training Deck',card_cat,1,'in_stock');
+  perform public.save_trick(jsonb_build_object('id',v_trick_id,'name','Training Trick',
     'category_id',trick_cat,'status','new'));
-  insert into public.prop_special_cards(deck_prop_id,kind) values(deck,'duplicate');
-  perform public.set_trick_special_requirements(trick_id,
+  insert into public.prop_special_cards(deck_prop_id,kind) values(deck_id,'duplicate');
+  perform public.set_trick_special_requirements(v_trick_id,
     jsonb_build_array(jsonb_build_object('kind','duplicate','custom_name',null)));
-  insert into public.trick_training(trick_id,repetitions) values(trick_id,10);
-  perform public.set_deck_practice(trick_id,deck,'Bicycle Training Deck',true);
-  perform public.set_deck_practice(trick_id,deck,'Bicycle Training Deck',true);
-  assert (select count(*) from public.prop_special_cards where deck_prop_id=deck)=1, 'one special card stored';
-  assert (select count(*) from public.trick_special_card_requirements where trick_id=trick_id)=1, 'one requirement stored';
-  assert (select repetitions from public.trick_training where trick_id=trick_id)=10, 'base progress stored';
-  assert (select count(*) from public.trick_training_decks where trick_id=trick_id and completed_at is not null)=1,
+  insert into public.trick_training(trick_id,repetitions) values(v_trick_id,10);
+  perform public.set_deck_practice(v_trick_id,deck_id,'Bicycle Training Deck',true);
+  perform public.set_deck_practice(v_trick_id,deck_id,'Bicycle Training Deck',true);
+  assert (select count(*) from public.prop_special_cards where deck_prop_id=deck_id)=1, 'one special card stored';
+  assert (select count(*) from public.trick_special_card_requirements where trick_id=v_trick_id)=1, 'one requirement stored';
+  assert (select repetitions from public.trick_training where trick_id=v_trick_id)=10, 'base progress stored';
+  assert (select count(*) from public.trick_training_decks where trick_id=v_trick_id and completed_at is not null)=1,
     'deck practice is retry-safe';
 
   dump := jsonb_build_object(
@@ -38,8 +41,8 @@ begin
     'trick_training_decks',(select jsonb_agg(x) from public.trick_training_decks x));
   perform public.restore_backup(dump);
   perform public.restore_backup(dump);
-  assert (select count(*) from public.prop_special_cards where deck_prop_id=deck)=1, 'backup restores special cards once';
-  assert (select count(*) from public.trick_training_decks where trick_id=trick_id)=1, 'backup restores deck practice once';
+  assert (select count(*) from public.prop_special_cards where deck_prop_id=deck_id)=1, 'backup restores special cards once';
+  assert (select count(*) from public.trick_training_decks where trick_id=v_trick_id)=1, 'backup restores deck practice once';
 
   season_id := public.ensure_current_season();
   if current_date between
