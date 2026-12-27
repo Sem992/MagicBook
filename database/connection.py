@@ -4,7 +4,7 @@ import os
 
 TABLES = ["categories", "tricks", "props", "trick_formats", "trick_props", "performances", "performance_props",
           "trick_ratings", "videos", "routines", "routine_tricks", "combos", "combo_tricks", "show_events", "seasons",
-          "season_events"]
+          "season_events", "prop_special_cards", "trick_special_card_requirements", "trick_training", "trick_training_decks"]
 PAGE = 1000  # PostgREST returns at most 1000 rows per request
 
 
@@ -27,9 +27,9 @@ def fetch_all(db, table: str) -> list:
 
 
 _HAS_CREATED = {"categories", "tricks", "props", "performances", "videos", "routines", "combos", "show_events", "seasons",
-                "season_events"}
+                "season_events", "prop_special_cards", "trick_special_card_requirements", "trick_training_decks"}
 _PK = {"trick_formats": "trick_id", "trick_props": "trick_id", "performance_props": "performance_id",
-       "trick_ratings": "trick_id", "routine_tricks": "id", "combo_tricks": "id"}
+       "trick_ratings": "trick_id", "routine_tricks": "id", "combo_tricks": "id", "trick_training": "trick_id"}
 
 
 def load_snapshot(db) -> dict:

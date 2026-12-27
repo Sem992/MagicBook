@@ -16,8 +16,8 @@ with c1:
     today = datetime.now(helpers.tz())
     months = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
     days = "Понедельник Вторник Среда Четверг Пятница Суббота Воскресенье".split()
-    ui.page_header(f"{days[today.weekday()]}, {today.day} {months[today.month - 1]}",
-                   f"{plural(len(tricks), 'фокус', 'фокуса', 'фокусов')} в репертуаре" if tricks else "Личный архив фокусов")
+    ui.page_header(f"{plural(len(tricks), 'фокус', 'фокуса', 'фокусов')} в репертуаре" if tricks else "Личный архив фокусов",
+                   f"{days[today.weekday()]}, {today.day} {months[today.month - 1]}")
 if c2.button("Добавить фокус", type="primary", icon=":material/add:", use_container_width=True):
     forms.trick_dialog()
 

@@ -18,6 +18,7 @@ def data() -> dict:
     """Catalog view of the whole database. Loaded once per change: every write calls refresh(), so nothing stale is cached."""
     if "_cat" not in st.session_state:
         try:
+            db().rpc("ensure_current_season", {}).execute()
             st.session_state["_cat"] = catalog.build(load_snapshot(db()))
         except Exception as e:
             st.error("Не удалось загрузить данные. Проверьте интернет и повторите попытку.")

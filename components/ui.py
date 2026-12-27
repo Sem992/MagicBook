@@ -73,9 +73,9 @@ def score(value) -> str:
 
 def season_hero(s: dict, image: str, slim: bool = False) -> str:
     """Season block: name, level, points, progress to the next level. Shared by home and the season page."""
-    nxt = (f'до уровня {s["level"] + 1} — {plural(s["to_go"], "очко", "очка", "очков")}' if s["next_at"]
+    nxt = (f'{s["to_go"]} Magic Coins до следующего уровня' if s["next_at"]
            else "максимальный уровень")
     return (f'<div class="mb-hero{" slim" if slim else ""}" style="--img:{img(image)}">'
             f'<div class="eyebrow">Season {s["number"]:02d} — {esc(s["name_en"])}</div><h2>{esc(s["name_ru"])}</h2>'
-            f'<div class="lvl"><b>{s["level"]}</b><span>уровень из 50 · {plural(s["points"], "очко", "очка", "очков")}</span></div>'
+            f'<div class="lvl"><b>{s["level"]}</b><span>уровень из 50 · {s["points"]} Magic Coins</span></div>'
             f'{bar(s["fraction"])}<div class="note">{nxt}</div></div>')

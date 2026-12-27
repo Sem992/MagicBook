@@ -3,6 +3,7 @@ Naming: d["routines"] are the user's «Программы» (legacy table names)
 from collections import defaultdict
 
 from services.progress import mastery, season_progress
+from services.training import card_training_state, checkpoint_state, is_card_trick, matches_required_cards
 from services.statistics import overall_rating
 from utils.constants import ALL_CRITERIA, SEASON_EVENT_LABELS
 from utils.helpers import parse_ts
@@ -14,6 +15,16 @@ def build(snap: dict) -> dict:
     formats, links = by_trick(snap["trick_formats"]), by_trick(snap["trick_props"])
     videos, perfs = by_trick(snap["videos"]), by_trick(snap["performances"])
     ratings = {r["trick_id"]: r for r in snap["trick_ratings"]}
+    special_cards = defaultdict(list)
+    for card in snap.get("prop_special_cards", []):
+        special_cards[card["deck_prop_id"]].append(card)
+    requirements = defaultdict(list)
+    for requirement in snap.get("trick_special_card_requirements", []):
+        requirements[requirement["trick_id"]].append(requirement)
+    training = {row["trick_id"]: row for row in snap.get("trick_training", [])}
+    training_decks = defaultdict(list)
+    for row in snap.get("trick_training_decks", []):
+        training_decks[row["trick_id"]].append(row)
     combo_count = defaultdict(int)
     for ct in snap["combo_tricks"]:
         combo_count[ct["trick_id"]] += 1
@@ -26,6 +37,9 @@ def build(snap: dict) -> dict:
             props[p["parent_prop_id"]]["gimmick_ids"].append(p["id"])
         else:
             p["parent_prop_id"] = None
+
+    for prop in props.values():
+        prop["special_cards"] = special_cards.get(prop["id"], [])
 
     tricks = {}
     for t in snap["tricks"]:
@@ -48,7 +62,32 @@ def build(snap: dict) -> dict:
             "routine_ok": bool(t.get("routine_ok")), "routine_multi": bool(t.get("routine_multi")),
             "combo_count": combo_count[t["id"]],
             "has_video": bool(videos.get(t["id"])), "has_tutorial": bool(t.get("tutorial_url")),
+            "special_card_requirements": requirements.get(t["id"], []),
+            "training": training.get(t["id"]), "training_decks": training_decks.get(t["id"], []),
         }
+
+    available_decks = [p for p in props.values() if p["category_name"] == "Карты"
+                       and p["availability"] == "in_stock" and int(p.get("quantity") or 0) > 0]
+    for trick in tricks.values():
+        row = trick["training"] or {}
+        repetitions = int(row.get("repetitions") or 0)
+        if row:
+            if is_card_trick(trick):
+                completed = {x["deck_prop_id"] for x in trick["training_decks"] if x.get("deck_prop_id") and x.get("completed_at")}
+                reqs = trick["special_card_requirements"]
+                eligible = [deck for deck in available_decks if matches_required_cards(deck.get("special_cards", []), reqs)]
+                state = card_training_state(repetitions, eligible, completed)
+                if reqs and not eligible:
+                    state["learned"] = False
+                    state["needs_suitable_deck"] = True
+            else:
+                state = checkpoint_state(repetitions)
+            trick["training_state"] = state
+            trick["stored_status"] = trick["status"]
+            trick["status"] = "learned" if state["learned"] else ("learning" if repetitions or trick["training_decks"] else "new")
+        else:
+            trick["training_state"] = None
+            trick["stored_status"] = trick["status"]
 
     shows = {s["id"]: s for s in snap["show_events"]}
     perf_props = defaultdict(list)
@@ -61,7 +100,7 @@ def build(snap: dict) -> dict:
     return {"categories": cats, "tricks": tricks, "props": props, "performances": performances,
             "performance_props": snap["performance_props"], "routines": snap["routines"],
             "routine_tricks": snap["routine_tricks"], "combos": snap["combos"], "combo_tricks": snap["combo_tricks"],
-            "show_events": shows, **_seasons(snap, tricks, perf_by_id, shows)}
+            "show_events": shows, "special_cards": [c for rows in special_cards.values() for c in rows], **_seasons(snap, tricks, perf_by_id, shows)}
 
 
 def _seasons(snap, tricks, perf_by_id, shows) -> dict:
