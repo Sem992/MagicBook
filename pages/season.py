@@ -3,14 +3,19 @@ import streamlit as st
 from components import ui
 from services import session
 from utils.constants import SEASON_LEVELS
-from utils.helpers import fmt_date, plural
+from utils.helpers import fmt_date
 
 d = session.data()
 s = d["season"]
 ui.page_header("Сезон", "Magic Coins за изучение, показы и выступления")
 
 if not s:
-    ui.empty_state("Сезон не запущен", "Сезон создаётся при первой настройке. Перезайдите или обратитесь к владельцу приложения.")
+    ui.empty_state("Сейчас сезон не активен", "Зимний сезон проходит с 1 декабря по 28 февраля.")
+    if d["past_seasons"]:
+        st.markdown('<div class="mb-section">Архив сезонов</div>', unsafe_allow_html=True)
+        for p in d["past_seasons"]:
+            st.markdown(f'**Season {p["number"]:02d} — {ui.esc(p["name_en"])}** · {ui.esc(p["name_ru"])} · '
+                        f'уровень {p["final_level"]}, {p["points"]} Magic Coins')
     st.stop()
 
 st.markdown(ui.season_hero(s, "season.jpg"), unsafe_allow_html=True)

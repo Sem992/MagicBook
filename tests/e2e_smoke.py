@@ -16,6 +16,9 @@ def check(page, label):
     errs = page.locator('[data-testid="stException"], [data-testid="stAlert"]:has-text("Traceback")').all_inner_texts()
     if errs:
         problems.append((label, errs[0][:300]))
+    overflow = page.evaluate("Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth")
+    if overflow > 2:
+        problems.append((label, f"horizontal overflow: {overflow}px"))
 
 with sync_playwright() as p:
     b = p.chromium.launch()
