@@ -8,7 +8,7 @@ from tests.e2e_common import login
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8599"
 PAGES = {"home": "Главная", "collection": "Коллекция", "inventory": "Инвентарь", "programs": "Программы",
-         "routines": "Рутины", "performances": "Журнал показов", "ratings": "Рейтинг", "season": "Сезон", "settings": "Настройки"}
+         "routines": "Рутины", "performances": "Журнал показов", "ratings": "Рейтинг", "season": "Сезон", "training": "Обучение", "settings": "Настройки"}
 problems = []
 
 def check(page, label):
