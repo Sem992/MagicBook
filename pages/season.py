@@ -1,7 +1,6 @@
 import streamlit as st
 
-from components import forms, ui
-from database import seasons as dbs
+from components import ui
 from services import session
 from utils.constants import SEASON_LEVELS
 from utils.helpers import fmt_date, plural
@@ -22,7 +21,7 @@ ui.stat_tiles([("Magic Coins", s["points"], "сумма событий ниже"
 
 st.markdown('<div class="mb-section">Уровни</div>', unsafe_allow_html=True)
 tiles = "".join(f'<div class="mb-lv{" done" if i < s["level"] else " now" if i == s["level"] else ""}" '
-                f'title="{need} очков"><b>{i + 1}</b><span>{need}</span></div>' for i, need in enumerate(SEASON_LEVELS))
+                f'title="{need} Magic Coins"><b>{i + 1}</b><span>{need}</span></div>' for i, need in enumerate(SEASON_LEVELS))
 st.markdown(f'<div class="mb-levels">{tiles}</div>', unsafe_allow_html=True)
 
 st.markdown('<div class="mb-section">История Magic Coins</div>', unsafe_allow_html=True)
@@ -42,5 +41,5 @@ if d["past_seasons"]:
     st.markdown('<div class="mb-section">Архив</div>', unsafe_allow_html=True)
     for p in d["past_seasons"]:
         st.markdown(f'**Season {p["number"]:02d} — {ui.esc(p["name_en"])}** · {ui.esc(p["name_ru"])} · '
-                    f'уровень {p["final_level"]}, {plural(p["points"], "очко", "очка", "очков")}')
+                    f'уровень {p["final_level"]}, {p["points"]} Magic Coins')
 
