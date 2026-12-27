@@ -33,8 +33,14 @@ def url(db, path: str | None) -> str | None:
         return hit[0]
     try:
         res = db.storage.from_(BUCKET).create_signed_url(path, TTL)
-        link = res.get("signedURL") or res["signedUrl"]
-    except Exception:
+        if isinstance(res, dict):
+            link = res.get("signedURL") or res.get("signedUrl")
+        else:
+            link = getattr(res, "signed_url", None) or getattr(res, "signedURL", None)
+        if not link:
+            raise ValueError("Storage не вернул signed URL")
+    except Exception as e:
+        st.session_state.setdefault("_storage_errors", {})[path] = str(getattr(e, "message", None) or e)[:240]
         return None
     cache[path] = (link, time.time() + TTL - 600)
     return link

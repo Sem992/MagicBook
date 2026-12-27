@@ -1,9 +1,10 @@
 import streamlit as st
 
 from components import forms, sidebar, ui
-from database import props as dbp
+from database import props as dbp, training as dbtraining
 from services import session, storage
 from utils.constants import AVAILABILITY, CONDITIONS, DECK_CATEGORY
+from services.training import SPECIAL_CARD_TYPES
 from utils.helpers import fmt_date
 
 d = session.data()
@@ -39,6 +40,10 @@ for i in range(0, len(found), 3):
             photo = storage.url(session.db(), p["photo_path"])
             if photo:
                 st.image(photo, use_container_width=True)
+            else:
+                placeholder = "Изображение недоступно" if p["photo_path"] else "Нет изображения"
+                st.markdown(f'<div style="aspect-ratio:16/9;max-height:112px;border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;color:var(--text3);font-size:12px">{placeholder}</div>',
+                            unsafe_allow_html=True)
             warn = ' <span class="mb-chip" style="color:var(--warn)">' + ui.esc(AVAILABILITY[p["availability"]]) + "</span>" \
                 if p["availability"] != "in_stock" else ""
             st.markdown(f'<div class="mb-card-top">{ui.category_label(p["category_name"])}{warn}</div>'
@@ -75,6 +80,37 @@ for i in range(0, len(found), 3):
                                 st.rerun()
                     if not p["gimmick_ids"]:
                         st.caption("Гиммики не привязаны")
+                    if p["category_name"] == DECK_CATEGORY:
+                        st.markdown('<div class="mb-section" style="margin-top:12px">Специальные карты</div>', unsafe_allow_html=True)
+                        for card in p.get("special_cards", []):
+                            with st.form(f"special_card_edit_{card['id']}"):
+                                card_kind = st.selectbox("Тип", list(SPECIAL_CARD_TYPES),
+                                    index=list(SPECIAL_CARD_TYPES).index(card["kind"]),
+                                    format_func=SPECIAL_CARD_TYPES.get, key=f"sc_edit_kind_{card['id']}")
+                                custom_name = st.text_input("Название своего типа", value=card.get("custom_name") or "",
+                                    disabled=card_kind != "custom", key=f"sc_edit_name_{card['id']}")
+                                card_notes = st.text_input("Примечание", value=card.get("notes") or "",
+                                    key=f"sc_edit_notes_{card['id']}")
+                                save_card = st.form_submit_button("Сохранить карту")
+                            if save_card:
+                                if session.act(dbtraining.update_special_card, card["id"], card_kind, custom_name, card_notes,
+                                               ok="Специальная карта обновлена"):
+                                    st.rerun()
+                            if st.button("Удалить карту", key=f"sc_del_{card['id']}", type="tertiary",
+                                         icon=":material/delete:"):
+                                if session.act(dbtraining.delete_special_card, card["id"], ok="Специальная карта удалена"):
+                                    st.rerun()
+                        with st.form(f"special_card_add_{p['id']}"):
+                            card_kind = st.selectbox("Новый тип", list(SPECIAL_CARD_TYPES),
+                                format_func=SPECIAL_CARD_TYPES.get, key=f"sc_kind_{p['id']}")
+                            custom_name = st.text_input("Название своего типа", key=f"sc_custom_{p['id']}",
+                                disabled=card_kind != "custom")
+                            card_notes = st.text_input("Примечание", key=f"sc_notes_{p['id']}")
+                            add_card = st.form_submit_button("Добавить карту", use_container_width=True)
+                        if add_card:
+                            if session.act(dbtraining.add_special_card, p["id"], card_kind, custom_name, card_notes,
+                                           ok="Специальная карта добавлена"):
+                                st.rerun()
                     free = [x["id"] for x in props if x["id"] != p["id"] and not x["parent_prop_id"] and not x["gimmick_ids"]]
                     pick = st.selectbox("Привязать гиммик", free, index=None, key=f"gp_{p['id']}", placeholder="Выберите предмет",
                                         format_func=lambda i: d["props"][i]["name"])

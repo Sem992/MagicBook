@@ -8,10 +8,11 @@ from types import SimpleNamespace
 
 FMT = "%Y-%m-%dT%H:%M:%S.%f+00:00"
 KEYS = {"trick_formats": ("trick_id", "format"), "trick_props": ("trick_id", "prop_id"),
-        "performance_props": ("performance_id", "prop_id"), "trick_ratings": ("trick_id",)}
+        "performance_props": ("performance_id", "prop_id"), "trick_ratings": ("trick_id",),
+        "trick_training": ("trick_id",)}
 TABLES = ["categories", "tricks", "props", "trick_formats", "trick_props", "performances", "performance_props",
           "trick_ratings", "videos", "routines", "routine_tricks", "combos", "combo_tricks", "show_events", "seasons",
-          "season_events"]
+          "season_events", "prop_special_cards", "trick_special_card_requirements", "trick_training", "trick_training_decks"]
 NEW_RATINGS = ("effect", "ease", "reliability", "improv", "appeal", "surprise", "beauty", "impossible", "memorable", "wow",
                "interactive", "tech_difficulty", "prep_speed", "versatility", "compact")
 POINTS = {"learned": 1, "performance": 3, "show": 5}
@@ -71,12 +72,17 @@ class FakeClient:
         for r in rows:
             if table == "tricks":
                 self.drop_events("trick_id", r["id"])
-                for child in ("trick_formats", "trick_props", "trick_ratings", "videos", "routine_tricks", "combo_tricks"):
+                for child in ("trick_formats", "trick_props", "trick_ratings", "videos", "routine_tricks", "combo_tricks",
+                              "trick_special_card_requirements", "trick_training", "trick_training_decks"):
                     self.data[child] = [x for x in self.data[child] if x["trick_id"] != r["id"]]
                 for p in [p for p in self.data["performances"] if p["trick_id"] == r["id"]]:
                     self.delete_rows("performances", [p])
             elif table == "props":
                 self.data["trick_props"] = [x for x in self.data["trick_props"] if x["prop_id"] != r["id"]]
+                self.data["prop_special_cards"] = [x for x in self.data["prop_special_cards"] if x["deck_prop_id"] != r["id"]]
+                for x in self.data["trick_training_decks"]:
+                    if x.get("deck_prop_id") == r["id"]:
+                        x["deck_prop_id"] = None
                 for x in self.data["props"]:
                     if x.get("parent_prop_id") == r["id"]:
                         x["parent_prop_id"] = None
@@ -114,17 +120,21 @@ class FakeClient:
                                                                          points=POINTS[kind], **ref)))
 
     def new_season(self, number, name_ru, name_en):
+        today = datetime.now(timezone.utc).date()
+        start = today.replace(month=12, day=1) if today.month >= 12 else today.replace(year=today.year - 1, month=12, day=1)
+        end = start.replace(year=start.year + 1, month=2, day=28)
         self.data["seasons"].append(self.fill("seasons", dict(number=number, name_ru=name_ru, name_en=name_en, status="active",
-                                                              started_at=now(), ended_at=None, final_points=None, final_level=None)))
+            started_at=now(), ended_at=None, final_points=None, final_level=None,
+            period_start=start.isoformat(), period_end=end.isoformat())))
 
     def fill(self, table, row):
         row = dict(row)
         row.setdefault("owner_id", self.user)
         if table in ("categories", "tricks", "props", "performances", "videos", "routines", "routine_tricks", "combos", "combo_tricks",
-                     "show_events", "seasons", "season_events"):
+                     "show_events", "seasons", "season_events", "prop_special_cards", "trick_special_card_requirements", "trick_training_decks"):
             row.setdefault("id", str(uuid.uuid4()))
         if table in ("categories", "tricks", "props", "performances", "videos", "routines", "combos", "show_events", "seasons",
-                     "season_events"):
+                     "season_events", "prop_special_cards", "trick_special_card_requirements", "trick_training_decks"):
             row.setdefault("created_at", now())
         if table in ("categories", "tricks", "props", "performances", "routines", "combos", "trick_ratings"):
             row["updated_at"] = now()
@@ -141,7 +151,11 @@ class FakeClient:
                     "show_events": dict(program_id=None, combo_id=None, place=None, audience_name=None, spectators=None, comment=None),
                     "routines": dict(description=None, show_type=None, cover_path=None),
                     "routine_tricks": dict(comment=None, duration_sec=None),
-                    "performances": dict(place=None, audience_name=None, spectators=None, comment=None, show_event_id=None)}
+                    "performances": dict(place=None, audience_name=None, spectators=None, comment=None, show_event_id=None),
+                    "prop_special_cards": dict(custom_name=None, notes=None),
+                    "trick_special_card_requirements": dict(custom_name=None),
+                    "trick_training": dict(repetitions=0),
+                    "trick_training_decks": dict(deck_prop_id=None, completed_at=None)}
         for k, v in defaults.get(table, {}).items():
             row.setdefault(k, v)
         return row
@@ -277,6 +291,44 @@ class _Rpc:
             return _Resp(data=True)
         if db.user is None or db.owner != db.user:
             raise APIError("permission denied")
+        if self.name == "ensure_current_season":
+            today = datetime.now(timezone.utc).date()
+            start = today.replace(month=12, day=1) if today.month >= 12 else today.replace(year=today.year - 1, month=12, day=1)
+            end = start.replace(year=start.year + 1, month=2, day=28)
+            active = next((x for x in db.data["seasons"] if x["status"] == "active"), None)
+            if not (start <= today <= end):
+                if active:
+                    points = sum(e["points"] for e in db.data["season_events"] if e["season_id"] == active["id"])
+                    active.update(status="archived", ended_at=now(), final_points=points)
+                return _Resp(data=None)
+            if active and active.get("period_start") == start.isoformat():
+                return _Resp(data=active["id"])
+            if active:
+                points = sum(e["points"] for e in db.data["season_events"] if e["season_id"] == active["id"])
+                active.update(status="archived", ended_at=now(), final_points=points)
+            number = max((x["number"] for x in db.data["seasons"]), default=0) + 1
+            db.new_season(number, f"Зимний сезон {start.year}–{start.year + 1}", f"Winter Season {start.year}–{start.year + 1}")
+            return _Resp(data=db.data["seasons"][-1]["id"])
+        if self.name == "set_trick_special_requirements":
+            tid = p["p_trick"]
+            db.data["trick_special_card_requirements"] = [x for x in db.data["trick_special_card_requirements"] if x["trick_id"] != tid]
+            seen = set()
+            for item in p["p_items"]:
+                key = (item["kind"], item.get("custom_name"))
+                if key not in seen:
+                    seen.add(key)
+                    db.data["trick_special_card_requirements"].append(db.fill("trick_special_card_requirements",
+                        dict(trick_id=tid, kind=item["kind"], custom_name=item.get("custom_name"))))
+            return _Resp(data=None)
+        if self.name == "set_deck_practice":
+            tid, did = p["p_trick"], p["p_deck"]
+            hit = next((x for x in db.data["trick_training_decks"] if x["trick_id"] == tid and x["deck_prop_id"] == did), None)
+            if hit:
+                hit.update(deck_name_snapshot=p["p_name"], completed_at=now() if p["p_completed"] else None)
+            elif p["p_completed"]:
+                db.data["trick_training_decks"].append(db.fill("trick_training_decks", dict(
+                    trick_id=tid, deck_prop_id=did, deck_name_snapshot=p["p_name"], completed_at=now())))
+            return _Resp(data=None)
         if self.name == "save_trick":
             return _Resp(data=self._save_trick(p["p"]))
         if self.name == "save_performance":

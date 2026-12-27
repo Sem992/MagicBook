@@ -95,8 +95,14 @@ main, side = st.columns([3, 2], gap="large")
 with main:
     if t["description"]:
         st.markdown(f'<div class="mb-section">Эффект</div><p style="color:var(--text2)">{ui.esc(t["description"])}</p>', unsafe_allow_html=True)
-    if t["cover_path"] and (u := storage.url(session.db(), t["cover_path"])):
-        st.image(u, use_container_width=True)
+    if t["cover_path"]:
+        cover_url = storage.url(session.db(), t["cover_path"])
+        if cover_url:
+            st.image(cover_url, use_container_width=True)
+        else:
+            st.caption("Изображение временно недоступно. Проверьте подключение к хранилищу.")
+    else:
+        st.caption("Обложка не добавлена.")
 
     st.markdown('<div class="mb-section">Характеристики</div>', unsafe_allow_html=True)
     yes = lambda v: "да" if v else "нет"

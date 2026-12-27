@@ -4,7 +4,7 @@ from services import auth
 
 NAV = [("home", "Главная", "home"), ("collection", "Коллекция", "style"), ("inventory", "Инвентарь", "inventory_2"),
        ("programs", "Программы", "playlist_play"), ("routines", "Рутины", "layers"),
-       ("performances", "Журнал показов", "event_note"), ("ratings", "Рейтинг", "military_tech"), ("season", "Сезон", "stars")]
+       ("performances", "Журнал показов", "event_note"), ("ratings", "Рейтинг", "military_tech"), ("season", "Сезон", "stars"), ("training", "Обучение", "school")]
 FOOT = [("settings", "Настройки", "settings")]
 HIDDEN = [("analytics", "Аналитика", "monitoring")]  # still reachable by URL, no longer in the menu
 
