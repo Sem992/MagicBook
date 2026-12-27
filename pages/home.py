@@ -32,8 +32,16 @@ ui.stat_tiles([
     ("Изучено", learned, f"из {len(tricks)}"),
     ("Показов", len(d["performances"]), "за всё время"),
     ("Предметов реквизита", len(d["props"]), ""),
-    ("Средняя оценка", fmt_rating(sum(rated) / len(rated)) if rated else "—", f"оценено {len(rated)} из {len(tricks)}"),
 ])
+rating_value = fmt_rating(sum(rated) / len(rated)) if rated else "—"
+st.markdown(
+    f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;'
+    f'padding:12px 16px;margin-top:8px;border:1px solid var(--border);border-left:3px solid var(--gold);'
+    f'border-radius:12px;background:var(--surface)"><div><div style="color:var(--text2);font-size:12px">Средняя оценка репертуара</div>'
+    f'<div style="color:var(--text3);font-size:11px">Оценено {len(rated)} из {len(tricks)} фокусов</div></div>'
+    f'<div style="font-size:24px;font-weight:650;font-variant-numeric:tabular-nums">{rating_value}<span style="font-size:12px;color:var(--text3)"> / 5</span></div></div>',
+    unsafe_allow_html=True,
+)
 
 season = d["season"]
 if season:

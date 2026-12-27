@@ -8,6 +8,8 @@ do $$
 declare
   card_cat uuid;
   trick_cat uuid;
+  coin_cat uuid;
+  coin_id uuid := gen_random_uuid();
   deck_id uuid := gen_random_uuid();
   v_trick_id uuid := gen_random_uuid();
   dump jsonb;
@@ -15,8 +17,14 @@ declare
 begin
   select id into card_cat from public.categories where kind='prop' and name='Карты' limit 1;
   select id into trick_cat from public.categories where kind='trick' and name='Карточные' limit 1;
+  select id into coin_cat from public.categories where kind='prop' and name='Монеты' limit 1;
   insert into public.props(id,name,category_id,quantity,availability)
-    values(deck_id,'Bicycle Training Deck',card_cat,1,'in_stock');
+    values(deck_id,'Bicycle Training Deck',card_cat,1,'in_stock'),
+          (coin_id,'Training Coin',coin_cat,1,'in_stock');
+  begin
+    insert into public.prop_special_cards(deck_prop_id,kind) values(coin_id,'duplicate');
+    assert false, 'special cards can only belong to card decks';
+  exception when check_violation then null; end;
   perform public.save_trick(jsonb_build_object('id',v_trick_id,'name','Training Trick',
     'category_id',trick_cat,'status','new'));
   insert into public.prop_special_cards(deck_prop_id,kind) values(deck_id,'duplicate');

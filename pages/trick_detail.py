@@ -101,6 +101,8 @@ with main:
             st.image(cover_url, use_container_width=True)
         else:
             st.caption("Изображение временно недоступно. Проверьте подключение к хранилищу.")
+    else:
+        st.caption("Обложка не добавлена.")
 
     st.markdown('<div class="mb-section">Характеристики</div>', unsafe_allow_html=True)
     yes = lambda v: "да" if v else "нет"

@@ -55,6 +55,25 @@ create unique index if not exists trick_training_decks_active_unique
   on public.trick_training_decks(owner_id, trick_id, deck_prop_id) where deck_prop_id is not null;
 create index if not exists trick_training_decks_trick_idx on public.trick_training_decks(owner_id, trick_id);
 
+create or replace function public.mb_validate_card_deck() returns trigger
+language plpgsql security invoker set search_path = ''
+as $
+begin
+  if new.deck_prop_id is not null and not exists (
+    select 1 from public.props p join public.categories c on c.id=p.category_id
+    where p.id=new.deck_prop_id and p.owner_id=auth.uid() and c.name='Карты' and c.kind='prop'
+  ) then
+    raise exception 'special_cards_require_a_deck' using errcode='23514';
+  end if;
+  return new;
+end $;
+create trigger prop_special_cards_validate_deck
+  before insert or update of deck_prop_id on public.prop_special_cards
+  for each row execute function public.mb_validate_card_deck();
+create trigger trick_training_decks_validate_deck
+  before insert or update of deck_prop_id on public.trick_training_decks
+  for each row execute function public.mb_validate_card_deck();
+
 create or replace function public.mb_training_touch() returns trigger
 language plpgsql set search_path = ''
 as $$ begin new.updated_at := now(); return new; end $$;
@@ -191,7 +210,7 @@ begin
   perform set_config('magicbook.restoring','off',true);
 end $$;
 
-revoke execute on function public.mb_training_touch(), public.set_trick_special_requirements(uuid,jsonb),
+revoke execute on function public.mb_training_touch(), public.mb_validate_card_deck(), public.set_trick_special_requirements(uuid,jsonb),
   public.set_deck_practice(uuid,uuid,text,boolean), public.ensure_current_season() from public, anon;
 grant execute on function public.set_trick_special_requirements(uuid,jsonb),
   public.set_deck_practice(uuid,uuid,text,boolean), public.ensure_current_season() to authenticated;

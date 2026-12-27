@@ -41,7 +41,8 @@ for i in range(0, len(found), 3):
             if photo:
                 st.image(photo, use_container_width=True)
             else:
-                st.markdown('<div style="aspect-ratio:16/9;max-height:112px;border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;color:var(--text3);font-size:12px">Нет изображения</div>',
+                placeholder = "Изображение недоступно" if p["photo_path"] else "Нет изображения"
+                st.markdown(f'<div style="aspect-ratio:16/9;max-height:112px;border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;color:var(--text3);font-size:12px">{placeholder}</div>',
                             unsafe_allow_html=True)
             warn = ' <span class="mb-chip" style="color:var(--warn)">' + ui.esc(AVAILABILITY[p["availability"]]) + "</span>" \
                 if p["availability"] != "in_stock" else ""
