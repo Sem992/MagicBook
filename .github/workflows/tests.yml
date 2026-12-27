@@ -18,5 +18,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-16
-      - run: sudo bash tests/db/run.sh
+      - run: sudo apt-get update && sudo apt-get install -y postgresql
+      - run: sudo env PGBIN="$(pg_config --bindir)" bash tests/db/run.sh
