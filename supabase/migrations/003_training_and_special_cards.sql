@@ -57,7 +57,7 @@ create index if not exists trick_training_decks_trick_idx on public.trick_traini
 
 create or replace function public.mb_validate_card_deck() returns trigger
 language plpgsql security invoker set search_path = ''
-as $
+as $$
 begin
   if new.deck_prop_id is not null and not exists (
     select 1 from public.props p join public.categories c on c.id=p.category_id
@@ -66,7 +66,7 @@ begin
     raise exception 'special_cards_require_a_deck' using errcode='23514';
   end if;
   return new;
-end $;
+end $$;
 create trigger prop_special_cards_validate_deck
   before insert or update of deck_prop_id on public.prop_special_cards
   for each row execute function public.mb_validate_card_deck();
