@@ -3,9 +3,8 @@ import streamlit as st
 from components import forms, sidebar, ui
 from database import props as dbp, training as dbtraining
 from services import session, storage
+from services.training import GIMMICK_TYPES
 from utils.constants import AVAILABILITY, CONDITIONS, DECK_CATEGORY
-from services.training import SPECIAL_CARD_TYPES
-from utils.helpers import fmt_date
 
 d = session.data()
 props = sorted(d["props"].values(), key=lambda p: p["name"].lower())
@@ -17,7 +16,7 @@ if c2.button("Добавить предмет", type="primary", icon=":material/
     forms.prop_dialog()
 
 if not props:
-    ui.empty_state("Инвентарь пуст", "Добавьте колоды, монеты, кольца и другой реквизит, чтобы привязывать его к фокусам и показам.")
+    ui.empty_state("Инвентарь пуст", "Добавьте колоды карт, монеты, кольца и другой реквизит, чтобы привязывать его к фокусам и показам.")
     st.stop()
 
 cats = [c["name"] for c in sorted(d["categories"].values(), key=lambda c: c["sort"]) if c["kind"] == "prop"]
@@ -48,9 +47,8 @@ for i in range(0, len(found), 3):
                 if p["availability"] != "in_stock" else ""
             st.markdown(f'<div class="mb-card-top">{ui.category_label(p["category_name"])}{warn}</div>'
                         f'<div class="mb-title">{ui.esc(p["name"])}</div>'
-                        + (f'<div class="mb-sub">{ui.esc(p["description"])}</div>' if p["description"] else "")
-                        + (f'<div class="mb-sub">Гиммик к колоде: {ui.esc(d["props"][p["parent_prop_id"]]["name"])}</div>'
-                           if p["parent_prop_id"] else ""), unsafe_allow_html=True)
+                        + (f'<div class="mb-sub">{ui.esc(p["description"])}</div>' if p["description"] else ""),
+                        unsafe_allow_html=True)
             m1, m2, m3 = st.columns([1, 1.4, 1], vertical_alignment="center")
             if m1.button("", key=f"dec_{p['id']}", icon=":material/remove:", disabled=p["quantity"] <= 0, help="Уменьшить"):
                 if session.act(dbp.set_quantity, p["id"], p["quantity"] - 1):
@@ -59,6 +57,7 @@ for i in range(0, len(found), 3):
             if m3.button("", key=f"inc_{p['id']}", icon=":material/add:", help="Увеличить"):
                 if session.act(dbp.set_quantity, p["id"], p["quantity"] + 1):
                     st.rerun()
+
             linked = [d["tricks"][i] for i in p["trick_ids"]]
             with st.expander(f"Фокусов: {len(linked)}", expanded=(focus == p["id"])):
                 if p["notes"] or p["condition"]:
@@ -68,55 +67,56 @@ for i in range(0, len(found), 3):
                         sidebar.open_trick(t["id"])
                 if not linked:
                     st.caption("Пока не привязан ни к одному фокусу")
-                if p["category_name"] == DECK_CATEGORY or p["gimmick_ids"]:
-                    st.markdown('<div class="mb-section" style="margin-top:12px">Совместимые гиммики</div>', unsafe_allow_html=True)
-                    for g in (d["props"][i] for i in p["gimmick_ids"]):
-                        g1, g2 = st.columns([4, 1], vertical_alignment="center")
-                        if g1.button(g["name"], key=f"gm_{p['id']}_{g['id']}", type="tertiary", use_container_width=True):
-                            st.session_state["inv_open"] = g["id"]
-                            st.rerun()
-                        if g2.button("", key=f"gu_{p['id']}_{g['id']}", icon=":material/link_off:", help="Отвязать от колоды"):
-                            if session.act(dbp.set_parent, g["id"], None, ok="Гиммик отвязан"):
-                                st.rerun()
-                    if not p["gimmick_ids"]:
-                        st.caption("Гиммики не привязаны")
-                    if p["category_name"] == DECK_CATEGORY:
-                        st.markdown('<div class="mb-section" style="margin-top:12px">Специальные карты</div>', unsafe_allow_html=True)
-                        for card in p.get("special_cards", []):
-                            with st.form(f"special_card_edit_{card['id']}"):
-                                card_kind = st.selectbox("Тип", list(SPECIAL_CARD_TYPES),
-                                    index=list(SPECIAL_CARD_TYPES).index(card["kind"]),
-                                    format_func=SPECIAL_CARD_TYPES.get, key=f"sc_edit_kind_{card['id']}")
-                                custom_name = st.text_input("Название своего типа", value=card.get("custom_name") or "",
-                                    disabled=card_kind != "custom", key=f"sc_edit_name_{card['id']}")
-                                card_notes = st.text_input("Примечание", value=card.get("notes") or "",
-                                    key=f"sc_edit_notes_{card['id']}")
-                                save_card = st.form_submit_button("Сохранить карту")
-                            if save_card:
-                                if session.act(dbtraining.update_special_card, card["id"], card_kind, custom_name, card_notes,
-                                               ok="Специальная карта обновлена"):
+
+                if p["category_name"] == DECK_CATEGORY:
+                    st.markdown('<div class="mb-section" style="margin-top:12px">Гиммики колоды</div>', unsafe_allow_html=True)
+                    gimmicks = p.get("special_cards", [])
+                    existing_custom = {
+                        (card.get("custom_name") or "").strip().casefold()
+                        for card in gimmicks if card["kind"] == "custom"
+                    }
+                    for gimmick in gimmicks:
+                        label = gimmick.get("custom_name") if gimmick["kind"] == "custom" else GIMMICK_TYPES[gimmick["kind"]]
+                        with st.container(border=True):
+                            st.markdown(f'**{ui.esc(label)}**', unsafe_allow_html=True)
+                            if gimmick.get("notes"):
+                                st.caption(gimmick["notes"])
+                            with st.form(f"gimmick_edit_{gimmick['id']}"):
+                                kind = st.selectbox("Тип гиммика", list(GIMMICK_TYPES),
+                                    index=list(GIMMICK_TYPES).index(gimmick["kind"]),
+                                    format_func=GIMMICK_TYPES.get, key=f"gimmick_kind_{gimmick['id']}")
+                                custom_name = st.text_input("Своё название", value=gimmick.get("custom_name") or "",
+                                    disabled=kind != "custom", key=f"gimmick_name_{gimmick['id']}")
+                                notes = st.text_input("Примечание", value=gimmick.get("notes") or "",
+                                    key=f"gimmick_notes_{gimmick['id']}")
+                                save_gimmick = st.form_submit_button("Сохранить")
+                            if save_gimmick:
+                                if session.act(dbtraining.update_special_card, gimmick["id"], kind, custom_name, notes,
+                                               ok="Гиммик обновлён"):
                                     st.rerun()
-                            if st.button("Удалить карту", key=f"sc_del_{card['id']}", type="tertiary",
-                                         icon=":material/delete:"):
-                                if session.act(dbtraining.delete_special_card, card["id"], ok="Специальная карта удалена"):
+                            if st.button("Удалить", key=f"gimmick_delete_{gimmick['id']}",
+                                         type="tertiary", icon=":material/delete:"):
+                                if session.act(dbtraining.delete_special_card, gimmick["id"], ok="Гиммик удалён"):
                                     st.rerun()
-                        with st.form(f"special_card_add_{p['id']}"):
-                            card_kind = st.selectbox("Новый тип", list(SPECIAL_CARD_TYPES),
-                                format_func=SPECIAL_CARD_TYPES.get, key=f"sc_kind_{p['id']}")
-                            custom_name = st.text_input("Название своего типа", key=f"sc_custom_{p['id']}",
-                                disabled=card_kind != "custom")
-                            card_notes = st.text_input("Примечание", key=f"sc_notes_{p['id']}")
-                            add_card = st.form_submit_button("Добавить карту", use_container_width=True)
-                        if add_card:
-                            if session.act(dbtraining.add_special_card, p["id"], card_kind, custom_name, card_notes,
-                                           ok="Специальная карта добавлена"):
-                                st.rerun()
-                    free = [x["id"] for x in props if x["id"] != p["id"] and not x["parent_prop_id"] and not x["gimmick_ids"]]
-                    pick = st.selectbox("Привязать гиммик", free, index=None, key=f"gp_{p['id']}", placeholder="Выберите предмет",
-                                        format_func=lambda i: d["props"][i]["name"])
-                    if pick and st.button("Привязать", key=f"ga_{p['id']}"):
-                        if session.act(dbp.set_parent, pick, p["id"], ok="Гиммик привязан"):
+
+                    existing_types = {card["kind"] for card in gimmicks if card["kind"] != "custom"}
+                    available_types = [kind for kind in GIMMICK_TYPES if kind != "custom" and kind not in existing_types]
+                    with st.form(f"gimmick_add_{p['id']}"):
+                        st.markdown("**Добавить гиммики**")
+                        selected_types = st.multiselect("Готовые типы", available_types,
+                            format_func=GIMMICK_TYPES.get, placeholder="Можно выбрать несколько")
+                        custom_name = st.text_input("Свой гиммик", placeholder="Например, узкий или авторский тип")
+                        notes = st.text_input("Общее примечание", placeholder="Необязательно")
+                        add = st.form_submit_button("Добавить", use_container_width=True)
+                    if add:
+                        if custom_name.strip() and custom_name.strip().casefold() in existing_custom:
+                            st.error("Такой собственный гиммик уже добавлен к этой колоде.")
+                        elif not selected_types and not custom_name.strip():
+                            st.error("Выберите хотя бы один тип или введите свой гиммик.")
+                        elif session.act(dbtraining.add_gimmicks, p["id"], selected_types, custom_name, notes,
+                                         ok="Гиммики добавлены"):
                             st.rerun()
+
             e1, e2 = st.columns(2)
             if e1.button("Изменить", key=f"ed_{p['id']}", icon=":material/edit:", use_container_width=True):
                 forms.prop_dialog(p["id"])

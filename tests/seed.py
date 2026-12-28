@@ -9,7 +9,7 @@ from utils.helpers import new_id
 def seed(db):
     cat = {c["name"]: c["id"] for c in db.data["categories"]}
     P = lambda n, c, **k: (lambda i: (dbprops.save_prop(db, i, dict(name=n, category_id=cat[c], quantity=k.pop("q", 1), **k)), i)[1])(new_id())
-    bike, coin, ring, band, rope = P("Bicycle Rider Back", "Карты", q=3), P("Монета Моргана", "Монеты"), \
+    bike, coin, ring, band, rope = P("Bicycle Rider Back", "Колода карт", q=3), P("Монета Моргана", "Монеты"), \
         P("Кольцо серебряное", "Кольца", q=0), P("Резинки чёрные", "Резинки", q=20), P("Верёвка 1 м", "Верёвки")
     T = lambda n, c, **k: (lambda i: (dbt.save_trick(db, dict(id=i, name=n, category_id=cat[c], **k)), i)[1])(new_id())
     ids = [

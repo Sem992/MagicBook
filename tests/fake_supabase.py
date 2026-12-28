@@ -16,7 +16,7 @@ TABLES = ["categories", "tricks", "props", "trick_formats", "trick_props", "perf
 NEW_RATINGS = ("effect", "ease", "reliability", "improv", "appeal", "surprise", "beauty", "impossible", "memorable", "wow",
                "interactive", "tech_difficulty", "prep_speed", "versatility", "compact")
 POINTS = {"learned": 1, "performance": 3, "show": 5}
-DEFAULT_CATS = [("trick", "Карточные"), ("trick", "МКР"), ("trick", "Прочий реквизит"), ("prop", "Карты"), ("prop", "Монеты"),
+DEFAULT_CATS = [("trick", "Карточные"), ("trick", "МКР"), ("trick", "Прочий реквизит"), ("prop", "Колода карт"), ("prop", "Монеты"),
                 ("prop", "Кольца"), ("prop", "Резинки"), ("prop", "Верёвки"), ("prop", "Платки"), ("prop", "Губки"),
                 ("prop", "Специальный реквизит"), ("prop", "Бытовые предметы"), ("prop", "Другое")]
 

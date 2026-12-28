@@ -17,14 +17,14 @@ def category(db, name):
     return next(row["id"] for row in db.data["categories"] if row["name"] == name)
 
 
-def test_practice_and_special_cards_survive_snapshot_reload():
+def test_practice_and_multiple_gimmicks_survive_snapshot_reload():
     db = setup_db()
     deck_id, trick_id = new_id(), new_id()
-    dbprops.save_prop(db, deck_id, {"name": "Bicycle Standard", "category_id": category(db, "Карты"), "quantity": 1})
+    dbprops.save_prop(db, deck_id, {"name": "Bicycle Standard", "category_id": category(db, "Колода карт"), "quantity": 1})
     dbt_payload = {"id": trick_id, "name": "Амбициозная карта", "category_id": category(db, "Карточные"),
                    "status": "new"}
     dbtricks.save_trick(db, dbt_payload)
-    dbtraining.add_special_card(db, deck_id, "duplicate")
+    dbtraining.add_gimmicks(db, deck_id, ["double_face", "duplicate"], "Red Queen")
     dbtraining.set_requirements(db, trick_id, [{"kind": "duplicate"}])
     dbtraining.set_repetitions(db, trick_id, 10)
     dbtraining.mark_deck_practice(db, trick_id, deck_id, "Bicycle Standard", True)
@@ -35,14 +35,15 @@ def test_practice_and_special_cards_survive_snapshot_reload():
     assert trick["training"]["repetitions"] == 10
     assert trick["training_state"]["learned"] is True
     assert trick["special_card_requirements"][0]["kind"] == "duplicate"
-    assert view["props"][deck_id]["special_cards"][0]["kind"] == "duplicate"
+    assert {x["kind"] for x in view["props"][deck_id]["special_cards"]} == {"double_face", "duplicate", "custom"}
+    assert next(x for x in view["props"][deck_id]["special_cards"] if x["kind"] == "custom")["custom_name"] == "Red Queen"
     assert len(trick["training_decks"]) == 1
 
 
 def test_deleting_a_deck_keeps_practice_history_snapshot():
     db = setup_db()
     deck_id, trick_id = new_id(), new_id()
-    dbprops.save_prop(db, deck_id, {"name": "Tally-Ho", "category_id": category(db, "Карты"), "quantity": 1})
+    dbprops.save_prop(db, deck_id, {"name": "Tally-Ho", "category_id": category(db, "Колода карт"), "quantity": 1})
     dbtricks.save_trick(db, {"id": trick_id, "name": "Фокус", "category_id": category(db, "Карточные"), "status": "new"})
     dbtraining.set_repetitions(db, trick_id, 10)
     dbtraining.mark_deck_practice(db, trick_id, deck_id, "Tally-Ho", True)

@@ -5,7 +5,7 @@ from collections import defaultdict
 from services.progress import mastery, season_progress
 from services.training import card_training_state, checkpoint_state, is_card_trick, matches_required_cards
 from services.statistics import overall_rating
-from utils.constants import ALL_CRITERIA, SEASON_EVENT_LABELS
+from utils.constants import ALL_CRITERIA, DECK_CATEGORY, SEASON_EVENT_LABELS
 from utils.helpers import parse_ts
 
 
@@ -66,7 +66,7 @@ def build(snap: dict) -> dict:
             "training": training.get(t["id"]), "training_decks": training_decks.get(t["id"], []),
         }
 
-    available_decks = [p for p in props.values() if p["category_name"] == "Карты"
+    available_decks = [p for p in props.values() if p["category_name"] == DECK_CATEGORY
                        and p["availability"] == "in_stock" and int(p.get("quantity") or 0) > 0]
     for trick in tricks.values():
         row = trick["training"] or {}

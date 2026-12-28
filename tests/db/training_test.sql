@@ -15,7 +15,7 @@ declare
   dump jsonb;
   season_id uuid;
 begin
-  select id into card_cat from public.categories where kind='prop' and name='Карты' limit 1;
+  select id into card_cat from public.categories where kind='prop' and name='Колода карт' limit 1;
   select id into trick_cat from public.categories where kind='trick' and name='Карточные' limit 1;
   select id into coin_cat from public.categories where kind='prop' and name='Монеты' limit 1;
   insert into public.props(id,name,category_id,quantity,availability)

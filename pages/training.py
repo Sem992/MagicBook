@@ -3,8 +3,9 @@ import streamlit as st
 from components import ui
 from database import training as dbtraining, tricks as dbtricks
 from services import session
+from utils.constants import DECK_CATEGORY
 from services.training import (
-    ORDINARY_CHECKPOINTS, SPECIAL_CARD_TYPES, checkpoint_state,
+    ORDINARY_CHECKPOINTS, GIMMICK_TYPES, checkpoint_state,
     is_card_trick, matches_required_cards,
 )
 
@@ -50,13 +51,13 @@ for req in t.get("special_card_requirements", []):
         current_keys.append(key)
 
 if card_mode:
-    with st.expander("Необходимые специальные карты", expanded=bool(t.get("special_card_requirements"))):
+    with st.expander("Необходимые гиммики", expanded=bool(t.get("special_card_requirements"))):
         if not requirement_options:
-            st.caption("Сначала добавьте специальные карты в карточки колод в разделе «Инвентарь».")
+            st.caption("Сначала добавьте гиммики в колоды в разделе «Инвентарь».")
         else:
             labels = {}
             for key, (kind, custom_name) in requirement_options.items():
-                label = SPECIAL_CARD_TYPES[kind]
+                label = GIMMICK_TYPES[kind]
                 if custom_name:
                     label += f" · {custom_name}"
                 labels[key] = label
@@ -96,12 +97,12 @@ else:
     if repetitions < 10:
         st.info(f"Сначала завершите базовый этап. Осталось повторений: {10 - repetitions}.")
     else:
-        decks = [p for p in d["props"].values() if p["category_name"] == "Карты"
+        decks = [p for p in d["props"].values() if p["category_name"] == DECK_CATEGORY
                  and p["availability"] == "in_stock" and int(p.get("quantity") or 0) > 0]
         requirements = t.get("special_card_requirements", [])
         suitable = [deck for deck in decks if matches_required_cards(deck.get("special_cards", []), requirements)]
         if requirements and not suitable:
-            st.warning("В инвентаре нет колоды со всеми необходимыми специальными картами.")
+            st.warning("В инвентаре нет колоды со всеми необходимыми гиммиками.")
         elif not decks:
             st.info("В инвентаре пока нет доступных колод. Базовый этап сохранён; фокус будет изучен, когда не останется обязательной практики.")
         else:

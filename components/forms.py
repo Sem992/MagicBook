@@ -7,7 +7,7 @@ from database import performances as dbp, playlists, props as dbprops, tricks as
 from services import session, storage
 from services.validation import validate_prop, validate_trick
 from utils import helpers
-from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, DECK_CATEGORY, FORMATS, IMAGE_TYPES, PREP_LEVELS,
+from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, FORMATS, IMAGE_TYPES, PREP_LEVELS,
                              SHOW_TYPES, STATUSES)
 from utils.helpers import clean, new_id
 
@@ -144,13 +144,8 @@ def prop_dialog(prop_id: str | None = None):
                         placeholder="Не указано")
     desc = st.text_area("Описание", value=(p["description"] or "") if p else "", key=k("desc"), height=72)
     notes = st.text_area("Личные заметки", value=(p["notes"] or "") if p else "", key=k("notes"), height=72)
+    # Preserve legacy links, but new gimmicks are stored as attributes of the deck itself.
     parent = p["parent_prop_id"] if p else None
-    if not (p and p["gimmick_ids"]):  # a deck that already has gimmicks is not itself a gimmick
-        decks = [x["id"] for x in sorted(d["props"].values(), key=lambda x: x["name"].lower())
-                 if x["id"] != pid and (x["category_name"] == DECK_CATEGORY or x["id"] == parent)]
-        parent = st.selectbox("Гиммик для колоды", decks, key=k("deck"), format_func=lambda i: d["props"][i]["name"],
-                              index=decks.index(parent) if parent in decks else None, placeholder="Не привязан к колоде",
-                              help="Если фокус использует этот гиммик, нужная колода попадёт в список реквизита сама.")
     photo = st.file_uploader("Фотография", type=IMAGE_TYPES, key=k("photo"))
 
     if st.button("Сохранить", type="primary", key=k("save")):

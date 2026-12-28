@@ -12,7 +12,7 @@ begin
   assert public.claim_owner(), 'first user claims the app';
   assert (select count(*) from categories) = 13, 'default categories';
   select id into cat from categories where name = 'Карточные';
-  select id into pcat from categories where name = 'Карты';
+  select id into pcat from categories where name = 'Колода карт';
   insert into props (id, name, category_id) values (pr, 'Bicycle', pcat);
 
   perform save_trick(jsonb_build_object('id', tr, 'name', 'Ambitious', 'category_id', cat, 'status', 'new',
