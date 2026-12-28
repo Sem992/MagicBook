@@ -34,7 +34,7 @@ def make_trick(db, name="Амбициозная карта", **kw):
     return tid
 
 
-def make_prop(db, name="Bicycle", category="Карты", **kw):
+def make_prop(db, name="Bicycle", category="Колода карт", **kw):
     pid = new_id()
     dbprops.save_prop(db, pid, {"name": name, "category_id": cat(db, category), "quantity": 1, **kw})
     return pid
@@ -64,10 +64,10 @@ def test_main_scenario(db):
     t = v["tricks"][tid]
     assert t["plays"] == 2 and t["last_played"].startswith("2026-12-05")
     props = list(v["props"].values())
-    assert st.shows_by_prop_category(v["performances"], v["performance_props"], props) == {"Карты": 2, "Монеты": 1}
+    assert st.shows_by_prop_category(v["performances"], v["performance_props"], props) == {"Колода карт": 2, "Монеты": 1}
 
     dbp.save_performance(db, {"id": p2, "trick_id": tid, "performed_at": "2026-12-05T20:00:00+00:00", "prop_ids": [deck]})  # edit
-    assert st.shows_by_prop_category(view(db)["performances"], view(db)["performance_props"], props) == {"Карты": 2}
+    assert st.shows_by_prop_category(view(db)["performances"], view(db)["performance_props"], props) == {"Колода карт": 2}
     dbp.delete_performance(db, p1)
     assert view(db)["tricks"][tid]["plays"] == 1
 

@@ -1,5 +1,29 @@
-"""Persistence helpers for deck special cards and practice progress."""
+"""Persistence helpers for deck gimmicks and practice progress."""
+
+from services.training import GIMMICK_TYPES
+
+
+def add_gimmicks(db, deck_prop_id: str, kinds: list[str], custom_name: str | None = None, notes: str | None = None):
+    """Attach several built-in gimmicks and optionally one user-defined gimmick to a deck."""
+    rows = []
+    for kind in dict.fromkeys(kinds or []):
+        if kind not in GIMMICK_TYPES or kind == "custom":
+            raise ValueError("Выберите корректный тип гиммика")
+        rows.append({"deck_prop_id": deck_prop_id, "kind": kind, "custom_name": None,
+                     "notes": (notes or "").strip() or None})
+    custom = (custom_name or "").strip()
+    if custom:
+        if len(custom) > 120:
+            raise ValueError("Название гиммика должно быть не длиннее 120 символов")
+        rows.append({"deck_prop_id": deck_prop_id, "kind": "custom", "custom_name": custom,
+                     "notes": (notes or "").strip() or None})
+    if not rows:
+        raise ValueError("Выберите хотя бы один гиммик или укажите свой")
+    db.table("prop_special_cards").insert(rows).execute()
+
+
 def add_special_card(db, deck_prop_id: str, kind: str, custom_name: str | None = None, notes: str | None = None):
+    """Backward-compatible single-gimmick insert."""
     name = (custom_name or "").strip() or None if kind == "custom" else None
     if kind == "custom" and not name:
         raise ValueError("Для собственного типа укажите название")

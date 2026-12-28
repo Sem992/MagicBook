@@ -4,14 +4,16 @@ from __future__ import annotations
 ORDINARY_CHECKPOINTS = (1, 3, 5, 7, 10, 15, 20)
 CARD_BASE_REPETITIONS = 10
 
-SPECIAL_CARD_TYPES = {
+GIMMICK_TYPES = {
     "double_face": "Двойное лицо",
     "rainbow_double_back": "Разноцветная с двойной рубашкой",
     "blank": "Пустая",
     "double_back": "Двойная рубашка",
     "duplicate": "Дубликат",
-    "custom": "Свой вариант",
+    "custom": "Свой гиммик",
 }
+# Backward-compatible alias: existing storage and training code still use this identifier.
+SPECIAL_CARD_TYPES = GIMMICK_TYPES
 
 
 def is_card_trick(trick: dict) -> bool:

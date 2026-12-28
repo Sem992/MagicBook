@@ -45,7 +45,7 @@ RATING_CRITERIA = {k: l for k, l in RATING_LABELS.items() if k != DIFFICULTY_KEY
 ALL_CRITERIA = list(RATING_LABELS)
 PERIODS = {"week": "Неделя", "month": "Месяц", "year": "Год", "all": "Всё время"}
 SHOW_TYPES = ["Для друзей", "Уличная программа", "Close-up", "Сцена", "Эксперименты", "Другое"]
-DECK_CATEGORY = "Карты"  # inventory category that holds decks (gimmicks may sit there too: the link is explicit)
+DECK_CATEGORY = "Колода карт"  # inventory category for card decks; gimmicks are attributes of each deck
 SORTS = {"name": "Название", "created_at": "Дата добавления", "plays": "Показы", "difficulty": "Сложность", "rating": "Оценка"}
 
 # Muted hues that tell trick categories apart; anything beyond the three defaults falls back to neutral.
