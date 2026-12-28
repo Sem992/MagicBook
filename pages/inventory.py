@@ -49,55 +49,8 @@ for i in range(0, len(found), 3):
                         f'<div class="mb-title">{ui.esc(p["name"])}</div>'
                         + (f'<div class="mb-sub">{ui.esc(p["description"])}</div>' if p["description"] else ""),
                         unsafe_allow_html=True)
-            if p["category_name"] == DECK_CATEGORY:
-                st.markdown('<div class="mb-section" style="margin-top:12px">Гиммики колоды</div>', unsafe_allow_html=True)
-                gimmicks = p.get("special_cards", [])
-                existing_custom = {
-                    (card.get("custom_name") or "").strip().casefold()
-                    for card in gimmicks if card["kind"] == "custom"
-                }
-                for gimmick in gimmicks:
-                    label = gimmick.get("custom_name") if gimmick["kind"] == "custom" else GIMMICK_TYPES[gimmick["kind"]]
-                    with st.container(border=True):
-                        st.markdown(f'**{ui.esc(label)}**', unsafe_allow_html=True)
-                        if gimmick.get("notes"):
-                            st.caption(gimmick["notes"])
-                        with st.form(f"gimmick_edit_{gimmick['id']}"):
-                            kind = st.selectbox("Тип гиммика", list(GIMMICK_TYPES),
-                                index=list(GIMMICK_TYPES).index(gimmick["kind"]),
-                                format_func=GIMMICK_TYPES.get, key=f"gimmick_kind_{gimmick['id']}")
-                            custom_name = st.text_input("Своё название", value=gimmick.get("custom_name") or "",
-                                disabled=kind != "custom", key=f"gimmick_name_{gimmick['id']}")
-                            notes = st.text_input("Примечание", value=gimmick.get("notes") or "",
-                                key=f"gimmick_notes_{gimmick['id']}")
-                            save_gimmick = st.form_submit_button("Сохранить")
-                        if save_gimmick:
-                            if session.act(dbtraining.update_special_card, gimmick["id"], kind, custom_name, notes,
-                                           ok="Гиммик обновлён"):
-                                st.rerun()
-                        if st.button("Удалить", key=f"gimmick_delete_{gimmick['id']}",
-                                     type="tertiary", icon=":material/delete:"):
-                            if session.act(dbtraining.delete_special_card, gimmick["id"], ok="Гиммик удалён"):
-                                st.rerun()
-
-                existing_types = {card["kind"] for card in gimmicks if card["kind"] != "custom"}
-                available_types = [kind for kind in GIMMICK_TYPES if kind != "custom" and kind not in existing_types]
-                with st.form(f"gimmick_add_{p['id']}"):
-                    st.markdown("**Добавить гиммики**")
-                    selected_types = st.multiselect("Готовые типы", available_types,
-                        format_func=GIMMICK_TYPES.get, placeholder="Можно выбрать несколько")
-                    custom_name = st.text_input("Свой гиммик", placeholder="Например, узкий или авторский тип")
-                    notes = st.text_input("Общее примечание", placeholder="Необязательно")
-                    add = st.form_submit_button("Добавить", use_container_width=True)
-                if add:
-                    if custom_name.strip() and custom_name.strip().casefold() in existing_custom:
-                        st.error("Такой собственный гиммик уже добавлен к этой колоде.")
-                    elif not selected_types and not custom_name.strip():
-                        st.error("Выберите хотя бы один тип или введите свой гиммик.")
-                    elif session.act(dbtraining.add_gimmicks, p["id"], selected_types, custom_name, notes,
-                                     ok="Гиммики добавлены"):
-                        st.rerun()
-
+            if p["category_name"] == DECK_CATEGORY and p.get("special_cards"):
+                st.caption(f'Гиммиков: {len(p["special_cards"])} · управление через «Изменить»')
 
             m1, m2, m3 = st.columns([1, 1.4, 1], vertical_alignment="center")
             if m1.button("", key=f"dec_{p['id']}", icon=":material/remove:", disabled=p["quantity"] <= 0, help="Уменьшить"):
