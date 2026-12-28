@@ -204,3 +204,27 @@ hr { border-color: var(--line); margin: 20px 0; }
   .mb-mini-metric { min-height: 84px; padding: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* Native Streamlit dialogs are presented as bottom sheets where the platform allows it. */
+div[data-testid="stDialog"] { align-items: flex-end !important; padding: 0 !important; }
+div[data-testid="stDialog"] [role="dialog"] {
+  width: min(760px, 100%) !important;
+  max-width: 100% !important;
+  max-height: 88vh !important;
+  overflow-y: auto !important;
+  margin: 0 auto !important;
+  border-radius: 19px 19px 0 0 !important;
+  animation: mb-sheet-in .22s ease-out;
+}
+@keyframes mb-sheet-in {
+  from { transform: translateY(18px); opacity: .7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  div[data-testid="stDialog"] [role="dialog"] { animation: none !important; }
+}
+[data-testid="stImage"] img {
+  border-radius: 12px;
+  max-width: 100%;
+  object-fit: cover;
+}
