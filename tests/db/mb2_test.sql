@@ -15,7 +15,7 @@ declare
   i1 uuid := gen_random_uuid(); i2 uuid := gen_random_uuid(); s1 uuid; s2 uuid; dump jsonb; n_events bigint;
 begin
   select id into cat from categories where name = 'Карточные';
-  select id into pcat from categories where name = 'Карты';
+  select id into pcat from categories where name = 'Колода карт';
   assert (select count(*) from seasons where status = 'active' and number = 1 and name_en = 'Winter Illusion') = 1, 'Season 01 exists';
   base := pg_temp.pts();
 

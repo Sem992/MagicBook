@@ -224,7 +224,7 @@ begin
     insert into public.categories (owner_id, kind, name, sort)
     select auth.uid(), v.kind, v.name, v.sort from (values
       ('trick', 'Карточные', 1), ('trick', 'МКР', 2), ('trick', 'Прочий реквизит', 3),
-      ('prop', 'Колода карт', 1), ('prop', 'Монеты', 2), ('prop', 'Кольца', 3), ('prop', 'Резинки', 4),
+      ('prop', 'Карты', 1), ('prop', 'Монеты', 2), ('prop', 'Кольца', 3), ('prop', 'Резинки', 4),
       ('prop', 'Верёвки', 5), ('prop', 'Платки', 6), ('prop', 'Губки', 7),
       ('prop', 'Специальный реквизит', 8), ('prop', 'Бытовые предметы', 9), ('prop', 'Другое', 10)
     ) as v(kind, name, sort)
