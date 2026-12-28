@@ -61,7 +61,7 @@ as $$
 begin
   if new.deck_prop_id is not null and not exists (
     select 1 from public.props p join public.categories c on c.id=p.category_id
-    where p.id=new.deck_prop_id and p.owner_id=auth.uid() and c.name='Карты' and c.kind='prop'
+    where p.id=new.deck_prop_id and p.owner_id=auth.uid() and c.name='Колода карт' and c.kind='prop'
   ) then
     raise exception 'special_cards_require_a_deck' using errcode='23514';
   end if;

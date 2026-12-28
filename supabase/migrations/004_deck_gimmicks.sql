@@ -18,6 +18,20 @@ begin
   end if;
 end $$;
 
+-- The deck category was renamed from "Карты" to "Колода карт".
+create or replace function public.mb_validate_card_deck() returns trigger
+language plpgsql security invoker set search_path = ''
+as $
+begin
+  if new.deck_prop_id is not null and not exists (
+    select 1 from public.props p join public.categories c on c.id=p.category_id
+    where p.id=new.deck_prop_id and p.owner_id=auth.uid() and c.name='Колода карт' and c.kind='prop'
+  ) then
+    raise exception 'special_cards_require_a_deck' using errcode='23514';
+  end if;
+  return new;
+end $;
+
 -- New accounts receive the corrected category name as well.
 create or replace function public.claim_owner() returns boolean
   language plpgsql security definer set search_path = ''
