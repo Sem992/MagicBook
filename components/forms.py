@@ -8,7 +8,7 @@ from services import session, storage
 from services.validation import validate_prop, validate_trick
 from utils import helpers
 from services.training import GIMMICK_TYPES
-from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, FORMATS, IMAGE_TYPES, PREP_LEVELS,
+from utils.constants import (AUDIENCES, AVAILABILITY, CONDITIONS, DECK_CATEGORY, FORMATS, IMAGE_TYPES, PREP_LEVELS,
                              SHOW_TYPES, STATUSES)
 from utils.helpers import clean, new_id
 
@@ -149,8 +149,10 @@ def prop_dialog(prop_id: str | None = None):
     parent = p["parent_prop_id"] if p else None
     photo = st.file_uploader("Фотография", type=IMAGE_TYPES, key=k("photo"))
 
-    deck_category_id = next((i for i in ids if d["categories"][i]["name"] == "Колода карт"), None)
-    if cat == deck_category_id:
+    # Accept the legacy category name too: some existing databases may not yet have
+    # applied migration 004, which renames "Карты" to DECK_CATEGORY.
+    selected_category_name = d["categories"][cat]["name"] if cat in d["categories"] else None
+    if selected_category_name in {DECK_CATEGORY, "Карты"}:
         st.divider()
         st.markdown("**Гиммики колоды**")
         gimmicks = p.get("special_cards", []) if p else []
