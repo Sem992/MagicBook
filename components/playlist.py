@@ -8,13 +8,12 @@ from services import session, statistics as stats, storage
 from utils.helpers import clean, fmt_duration, move_to, plural
 
 TEXT = {
-    "program": dict(page="Программы", sub="Папки с фокусами для выступлений", new="Новая программа", back="Все программы",
-                    name="программу", img="programs.jpg", gone="Программа удалена", inside="в программе",
-                    empty=("Программ пока нет", "Создайте программу, например «Магия для друзей», и соберите в ней фокусы по порядку.")),
-    "routine": dict(page="Рутины", sub="Короткие связки из нескольких фокусов", new="Новая рутина", back="Все рутины",
-                    name="рутину", img="routines.jpg", gone="Рутина удалена", inside="в рутине",
-                    empty=("Рутин пока нет", "Рутина — несколько фокусов, которые хорошо сочетаются и показываются одним блоком. "
-                                            "Отметьте фокусы как «Подходит для рутины» и соберите первую.")),
+    "program": dict(page="Программы", sub="Подборки фокусов для выступлений", new="Новая программа", back="Все программы",
+                    name="программу", img="programs.svg", gone="Программа удалена", inside="в программе",
+                    empty=("Программ пока нет", "Создайте программу и расположите фокусы в нужном порядке.")),
+    "routine": dict(page="Рутины", sub="Связки из нескольких фокусов", new="Новая рутина", back="Все рутины",
+                    name="рутину", img="routines.svg", gone="Рутина удалена", inside="в рутине",
+                    empty=("Рутин пока нет", "Отметьте подходящие фокусы и соберите первую связку.")),
 }
 
 
@@ -51,6 +50,8 @@ def page(kind: str):
                     cover = storage.url(session.db(), r["cover_path"])
                     if cover:
                         st.image(cover, use_container_width=True)
+                    else:
+                        ui.photo_empty(tx["img"], r["name"], f'{s["count"]} фокусов · {fmt_duration(s["duration_sec"])}')
                     n = plural(s["count"], "фокус", "фокуса", "фокусов").split(" ", 1)[1]
                     st.markdown(f'<div class="mb-card-top"><span class="mb-cat">{ui.esc(r["show_type"] or "")}</span></div>'
                                 f'<div class="mb-title">{ui.esc(r["name"])}</div>'
@@ -96,7 +97,6 @@ def _compose(kind, d, r, items, summary):
         t = d["tricks"][it["trick_id"]]
         with st.container(border=True):
             c0, c1, c2, c3, c4 = st.columns([1.1, 4, 1.6, 1.3, 1.3], vertical_alignment="center")
-            # the number is the control: type the position you want and everything else shifts
             pos = c0.number_input("Позиция", 1, len(items), n, key=f"pos_{it['id']}_{n}", label_visibility="collapsed")
             if int(pos) != n and session.act(pl.reorder, r["id"], move_to([i["id"] for i in items], it["id"], int(pos))):
                 st.rerun()
@@ -121,7 +121,7 @@ def _compose(kind, d, r, items, summary):
                             st.rerun()
                 if b[1].button("", key=f"rm_{it['id']}", icon=":material/close:", help="Убрать из списка"):
                     if session.act(pl.remove_trick, it["id"]):
-                        session.act(pl.reorder, r["id"], [i["id"] for i in items if i["id"] != it["id"]])  # no gaps in 1..n
+                        session.act(pl.reorder, r["id"], [i["id"] for i in items if i["id"] != it["id"]])
                         st.rerun()
     free = addable(kind, d, items)
     if not d["tricks"]:
