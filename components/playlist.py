@@ -110,7 +110,7 @@ def _compose(kind, d, r, items, summary):
                         unsafe_allow_html=True)
             with c4:
                 b = st.columns(2)
-                with b[0].popover("", icon=":material/tune:", help="Комментарий и длительность"):
+                with b[0].expander("Настроить", expanded=False):
                     cm = st.text_area("Комментарий", value=it["comment"] or "", key=f"cm_{it['id']}", height=80)
                     dur = it["duration_sec"] or 0
                     m, s_ = st.columns(2)
