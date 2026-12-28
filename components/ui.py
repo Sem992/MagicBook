@@ -11,7 +11,7 @@ STAR = '<svg class="mb-star {c}" viewBox="0 0 24 24" aria-hidden="true"><path d=
 
 
 def load_css():
-    st.markdown(f"<style>{Path('styles/theme.css').read_text()}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{Path('styles/theme.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
 def page_header(title: str, subtitle: str = ""):
@@ -24,7 +24,7 @@ def empty_state(title: str, text: str):
 
 
 def img(name: str) -> str:
-    """CSS url() of a bundled photo, served by Streamlit static serving (see .streamlit/config.toml)."""
+    """URL for a bundled image in Streamlit's static directory."""
     return f"url(/app/static/img/{name})"
 
 
@@ -49,7 +49,7 @@ def category_color(name: str) -> str:
 
 
 def category_label(name: str) -> str:
-    return f'<span class="mb-cat"><span class="mb-dot" style="background:{category_color(name)}"></span>{esc(name)}</span>'
+    return f'<span class="mb-cat"><span class="mb-dot" aria-hidden="true"></span>{esc(name)}</span>'
 
 
 def pips(difficulty) -> str:
@@ -72,10 +72,10 @@ def score(value) -> str:
 
 
 def season_hero(s: dict, image: str, slim: bool = False) -> str:
-    """Season block: name, level, points, progress to the next level. Shared by home and the season page."""
+    """Season block: name, level, Magic Coins and progress to the next level."""
     nxt = (f'{s["to_go"]} Magic Coins до следующего уровня' if s["next_at"]
            else "максимальный уровень")
     return (f'<div class="mb-hero{" slim" if slim else ""}" style="--img:{img(image)}">'
-            f'<div class="eyebrow">Season {s["number"]:02d} — {esc(s["name_en"])}</div><h2>{esc(s["name_ru"])}</h2>'
+            f'<div class="eyebrow">Сезон {s["number"]:02d} · {esc(s["name_en"])}</div><h2>{esc(s["name_ru"])}</h2>'
             f'<div class="lvl"><b>{s["level"]}</b><span>уровень из 50 · {s["points"]} Magic Coins</span></div>'
             f'{bar(s["fraction"])}<div class="note">{nxt}</div></div>')
