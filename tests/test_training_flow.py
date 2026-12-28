@@ -35,7 +35,8 @@ def test_practice_and_multiple_gimmicks_survive_snapshot_reload():
     assert trick["training"]["repetitions"] == 10
     assert trick["training_state"]["learned"] is True
     assert trick["special_card_requirements"][0]["kind"] == "duplicate"
-    assert {x["kind"] for x in view["props"][deck_id]["special_cards"]} == {"double_face", "duplicate", "custom"}\n    assert next(x for x in view["props"][deck_id]["special_cards"] if x["kind"] == "custom")["custom_name"] == "Red Queen"
+    assert {x["kind"] for x in view["props"][deck_id]["special_cards"]} == {"double_face", "duplicate", "custom"}
+    assert next(x for x in view["props"][deck_id]["special_cards"] if x["kind"] == "custom")["custom_name"] == "Red Queen"
     assert len(trick["training_decks"]) == 1
 
 
